@@ -15,3 +15,6 @@ app/build/
 # Python package build output
 app/dist/
 app/src/flet_ulock_ble.egg-info/
+
+# ESP32 generated build files
+firmware_build/

@@ -212,7 +212,11 @@ class _FletUlockBleControlState extends State<FletUlockBleControl> {
   }
 
   Future<void> _scan(int timeout) async {
+    final stopwatch = Stopwatch()..start();
+    debugPrint('[U-LOCK BLE] Scan request received.');
     await _requestBluetoothPermissions();
+    debugPrint(
+        '[U-LOCK BLE] Permissions ready: ${stopwatch.elapsedMilliseconds} ms');
 
     if (!await FlutterBluePlus.isSupported) {
       throw Exception("Bluetooth LE is not supported");
@@ -222,10 +226,16 @@ class _FletUlockBleControlState extends State<FletUlockBleControl> {
       "type": "scan_started",
     });
 
+    final reportedDeviceIds = <String>{};
     _scanSubscription = FlutterBluePlus.onScanResults.listen(
       (results) {
         for (final result in results) {
           final device = result.device;
+
+          final deviceId = device.remoteId.str;
+          if (!reportedDeviceIds.add(deviceId)) {
+            continue;
+          }
 
           final name = result.advertisementData.advName.isNotEmpty
               ? result.advertisementData.advName
@@ -234,7 +244,7 @@ class _FletUlockBleControlState extends State<FletUlockBleControl> {
           _sendToPython({
             "type": "device_found",
             "name": name,
-            "device_id": device.remoteId.str,
+            "device_id": deviceId,
             "rssi": result.rssi,
           });
         }
@@ -244,10 +254,14 @@ class _FletUlockBleControlState extends State<FletUlockBleControl> {
     await FlutterBluePlus.startScan(
       timeout: Duration(seconds: timeout),
     );
+    debugPrint(
+        '[U-LOCK BLE] Scan started: ${stopwatch.elapsedMilliseconds} ms');
 
     await FlutterBluePlus.isScanning
         .where((scanning) => scanning == false)
         .first;
+    debugPrint(
+        '[U-LOCK BLE] Scan finished: ${stopwatch.elapsedMilliseconds} ms');
 
     _sendToPython({
       "type": "scan_complete",
@@ -258,114 +272,140 @@ class _FletUlockBleControlState extends State<FletUlockBleControl> {
   }
 
   Future<void> _connect(String deviceId) async {
-    await _requestBluetoothPermissions();
+    try {
+      // Stop scanning immediately when the user selects a device.
+      if (FlutterBluePlus.isScanningNow) {
+        debugPrint("[U-LOCK BLE] Stopping scan before connection...");
+        await FlutterBluePlus.stopScan();
+      }
 
-    _device = BluetoothDevice.fromId(deviceId);
+      await _requestBluetoothPermissions();
 
-    await _device!.connect(
-      license: License.nonprofit,
-      timeout: const Duration(seconds: 15),
-    );
+      _device = BluetoothDevice.fromId(deviceId);
 
-    final services = await _device!.discoverServices();
+      await _device!.connect(
+        license: License.nonprofit,
+        timeout: const Duration(seconds: 15),
+      );
 
-    debugPrint("[U-LOCK BLE] Discovered ${services.length} services.");
+      final services = await _device!.discoverServices();
 
-    for (final service in services) {
-      debugPrint("[U-LOCK BLE] Service: ${service.uuid}");
+      debugPrint("[U-LOCK BLE] Discovered ${services.length} services.");
 
-      for (final characteristic in service.characteristics) {
+      BluetoothCharacteristic? writeChar;
+      BluetoothCharacteristic? notifyChar;
+
+      for (final service in services) {
+        debugPrint("[U-LOCK BLE] Service: ${service.uuid}");
+
+        if (service.uuid != Guid(serviceUuid)) continue;
+
+        for (final characteristic in service.characteristics) {
+          debugPrint(
+            "[U-LOCK BLE] Characteristic: ${characteristic.uuid}, "
+            "Properties: ${characteristic.properties}",
+          );
+
+          if (characteristic.uuid == Guid(writeUuid)) {
+            writeChar = characteristic;
+          }
+
+          if (characteristic.uuid == Guid(notifyUuid)) {
+            notifyChar = characteristic;
+          }
+        }
+      }
+
+      if (writeChar == null) {
+        throw Exception("BLE write characteristic not found");
+      }
+
+      if (notifyChar == null) {
+        throw Exception("BLE notification characteristic not found");
+      }
+
+      _writeCharacteristic = writeChar;
+
+      debugPrint("[U-LOCK BLE] Notification characteristic found.");
+
+      _notifySubscription = notifyChar.onValueReceived.listen(
+        (value) {
+          final notification = utf8.decode(
+            value,
+            allowMalformed: true,
+          );
+
+          debugPrint("[U-LOCK BLE] Notification received: $notification");
+
+          _sendToPython({
+            "type": "notification",
+            "data": notification,
+          });
+        },
+        onError: (error) {
+          debugPrint("[U-LOCK BLE] Notification stream error: $error");
+        },
+      );
+
+      debugPrint("[U-LOCK BLE] Enabling notifications...");
+
+      await notifyChar.setNotifyValue(true);
+
+      debugPrint("[U-LOCK BLE] Notifications enabled successfully.");
+
+      _sendToPython({
+        "type": "connected",
+        "device_id": deviceId,
+        "device_name": _device!.platformName,
+      });
+    } catch (error) {
+      debugPrint("[U-LOCK BLE] Connection failed: $error");
+
+      await _notifySubscription?.cancel();
+      _notifySubscription = null;
+
+      _writeCharacteristic = null;
+
+      try {
+        await _device?.disconnect();
+      } catch (disconnectError) {
         debugPrint(
-          "[U-LOCK BLE] Characteristic: ${characteristic.uuid}, "
-          "Properties: ${characteristic.properties}",
+          "[U-LOCK BLE] Cleanup disconnect error: $disconnectError",
         );
       }
+
+      _device = null;
+
+      _sendToPython({
+        "type": "connection_failed",
+        "message": error.toString(),
+      });
     }
-
-    BluetoothCharacteristic? writeChar;
-    BluetoothCharacteristic? notifyChar;
-
-    for (final service in services) {
-      if (service.uuid != Guid(serviceUuid)) continue;
-
-      for (final characteristic in service.characteristics) {
-        if (characteristic.uuid == Guid(writeUuid)) {
-          writeChar = characteristic;
-        }
-
-        if (characteristic.uuid == Guid(notifyUuid)) {
-          notifyChar = characteristic;
-        }
-      }
-    }
-
-    if (writeChar == null) {
-      throw Exception("BLE write characteristic not found");
-    }
-
-    // Store the write characteristic.
-    _writeCharacteristic = writeChar;
-
-    // Tell Python that the BLE connection is ready.
-    // Do this before enabling notifications.
-    _sendToPython({
-      "type": "connected",
-      "device_id": deviceId,
-      "device_name": _device!.platformName,
-    });
-
-    // Listen for incoming ESP32 notifications.
-    if (notifyChar == null) {
-      throw Exception("BLE notification characteristic not found");
-    }
-
-    debugPrint("[U-LOCK BLE] Notification characteristic found.");
-
-    _notifySubscription = notifyChar.onValueReceived.listen(
-      (value) {
-        final notification = utf8.decode(
-          value,
-          allowMalformed: true,
-        );
-
-        debugPrint("[U-LOCK BLE] Notification received: $notification");
-
-        _sendToPython({
-          "type": "notification",
-          "data": notification,
-        });
-      },
-      onError: (error) {
-        debugPrint("[U-LOCK BLE] Notification stream error: $error");
-      },
-    );
-
-    debugPrint("[U-LOCK BLE] Enabling notifications...");
-
-    await notifyChar.setNotifyValue(true);
-
-    debugPrint("[U-LOCK BLE] Notifications enabled successfully.");
-
-    _sendToPython({
-      "type": "connected",
-      "device_id": deviceId,
-      "device_name": _device!.platformName,
-    });
   }
 
   Future<void> _write(String command) async {
-    if (_writeCharacteristic == null) {
-      throw Exception("Not connected to a BLE device");
+    try {
+      if (_writeCharacteristic == null) {
+        throw Exception("Not connected to a BLE device");
+      }
+
+      await _writeCharacteristic!.write(
+        utf8.encode(command),
+      );
+
+      _sendToPython({
+        "type": "write_success",
+        "command": command,
+      });
+    } catch (error) {
+      debugPrint("[U-LOCK BLE] Command write failed: $error");
+
+      _sendToPython({
+        "type": "write_failed",
+        "command": command,
+        "message": error.toString(),
+      });
     }
-
-    await _writeCharacteristic!.write(
-      utf8.encode(command),
-    );
-
-    _sendToPython({
-      "type": "write_success",
-      "command": command,
-    });
   }
 
   Future<void> _disconnect() async {

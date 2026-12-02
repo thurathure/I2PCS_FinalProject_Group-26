@@ -93,7 +93,7 @@ def main(page: ft.Page):
             render()
 
             # Request the actual Android BLE scan.
-            ble.scan(timeout=10)
+            ble.scan(timeout=5)
 
             print("[U-LOCK] Python controller started BLE scan.")
 
@@ -373,6 +373,7 @@ def main(page: ft.Page):
 
             for message in messages:
                 msg_type = message.get("type")
+                print(f"[BLE RX] Event: {msg_type}")
                 if msg_type == "scan_started":
                     state["scan_status"] = "scanning"
                     state["connection_message"] = "Searching for nearby devices..."
@@ -414,17 +415,17 @@ def main(page: ft.Page):
 
 
                 elif msg_type == "scan_complete":
-                    state["scan_status"] = "complete"
                     lock_controller.finish_scan()
                     state["devices"] = lock_controller.get_devices()
-                    state["connection_message"] = (
-                        "Scan complete. Select your U-LOCK device."
-                        if state["devices"]
-                        else "No devices found. Try scanning again."
-                    )
-                    render()
 
-                
+                    if not lock_controller.connecting:
+                        state["scan_status"] = "complete"
+                        state["connection_message"] = (
+                            "Scan complete. Select your U-LOCK device."
+                            if state["devices"]
+                            else "No devices found. Try scanning again."
+                        )
+                        render()
                 elif msg_type == "connected":
                     close_scanner()
                     device_id = message.get("device_id")
@@ -450,6 +451,24 @@ def main(page: ft.Page):
 
 
                 
+                elif msg_type == "connection_failed":
+                    error = message.get(
+                        "message",
+                        "Bluetooth connection failed."
+                    )
+
+                    lock_controller.connection_failed(error)
+
+                    state["connected"] = False
+                    state["selected_device_id"] = None
+                    state["selected_device_name"] = None
+                    state["scan_status"] = "error"
+                    state["connection_message"] = (
+                        f"Connection failed: {error}"
+                    )
+
+                    print(f"[U-LOCK] Connection failed: {error}")
+                    render()
                 elif msg_type == "notification":
                     notification = message.get("data", "")
 
@@ -500,6 +519,23 @@ def main(page: ft.Page):
                 elif msg_type == "write_success":
                     print(f"BLE command sent: {message.get('command')}")
 
+                elif msg_type == "write_failed":
+                    command = message.get("command", "Unknown")
+                    error = message.get(
+                        "message",
+                        "Bluetooth command transmission failed."
+                    )
+
+                    lock_controller.command_write_failed(error)
+                    state["connection_message"] = (
+                        f"Could not send {command}: {error}"
+                    )
+
+                    print(
+                        f"[U-LOCK] Command write failed "
+                        f"({command}): {error}"
+                    )
+                    render()
                 elif msg_type == "bluetooth_ready":
                     state["bluetooth_status"] = "on"
                     state["bluetooth_message"] = (

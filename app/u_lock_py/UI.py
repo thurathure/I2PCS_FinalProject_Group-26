@@ -1,4 +1,4 @@
-import flet as ft
+﻿import flet as ft
 from datetime import datetime
 
 # =====================================================================
@@ -347,8 +347,8 @@ def weather_summary(state, act):
         on_click=act["cycle"],
         content=ft.Column(
             [
-                small_label(f"Today · {datetime.now().strftime('%H:%M')}"),
-                ft.Text(f"{state['temp']}°", size=72, weight=THIN, color=TEXT),
+                small_label(f"Today Â· {datetime.now().strftime('%H:%M')}"),
+                ft.Text(f"{state['temp']}Â°", size=72, weight=THIN, color=TEXT),
             ],
             spacing=0,
         ),
@@ -405,7 +405,7 @@ def rain_banner(state, act):
                 spacing=8,
             ),
             ft.Text(
-                "Rain predicted today — Don’t forget to bring your umbrella!",
+                "Rain predicted today â€” Donâ€™t forget to bring your umbrella!",
                 size=12, color=tint("#FFFFFF", 0.8),
             ),
         ],
@@ -428,7 +428,8 @@ def rain_banner(state, act):
 def bottom_nav(state, act):
     tabs = [("control", ft.Icons.HOME, "Control"),
             ("weather", ft.Icons.CLOUD, "Weather"),
-            ("device", ft.Icons.SMARTPHONE, "Device")]
+            ("device", ft.Icons.SMARTPHONE, "Device")
+    ]
     items = []
     for key, icon, name in tabs:
         on = state["tab"] == key
