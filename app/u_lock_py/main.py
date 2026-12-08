@@ -12,7 +12,7 @@ def main(page: ft.Page):
     page.window.width = 400
     page.window.height = 860
 
-    
+
     ble_ready = False
     lock_controller = LockController()
     state["connected"] = False
@@ -66,7 +66,7 @@ def main(page: ft.Page):
             render()
             print(f"Bluetooth check error: {error}")
 
-    
+
     def on_scan(e):
         if not ble_ready:
             print("[U-LOCK] BLE DataChannel is not ready.")
@@ -93,7 +93,7 @@ def main(page: ft.Page):
             render()
 
             # Request the actual Android BLE scan.
-            ble.scan(timeout=5)
+            ble.scan(timeout=3)
 
             print("[U-LOCK] Python controller started BLE scan.")
 
@@ -108,7 +108,7 @@ def main(page: ft.Page):
             print(f"[U-LOCK] Scan error: {error}")
 
 
-    
+
     def on_connect(device_id):
         if not ble_ready:
             print("[U-LOCK] BLE DataChannel is not ready.")
@@ -165,7 +165,7 @@ def main(page: ft.Page):
             print("BLE disconnect requested")
         except Exception as error:
             print(f"BLE disconnect error: {error}")
-        
+
     def close_scanner(e=None):
         nonlocal scanner_open
 
@@ -379,7 +379,7 @@ def main(page: ft.Page):
                     state["connection_message"] = "Searching for nearby devices..."
                     render()
 
-                
+
                 elif msg_type == "device_found":
                     device_id = message.get("device_id")
                     device_name = message.get("name") or ""
@@ -426,6 +426,7 @@ def main(page: ft.Page):
                             else "No devices found. Try scanning again."
                         )
                         render()
+
                 elif msg_type == "connected":
                     close_scanner()
                     device_id = message.get("device_id")
@@ -450,7 +451,7 @@ def main(page: ft.Page):
                     render()
 
 
-                
+
                 elif msg_type == "connection_failed":
                     error = message.get(
                         "message",
@@ -500,7 +501,7 @@ def main(page: ft.Page):
                         )
 
 
-                
+
                 elif msg_type == "disconnected":
                     # Reset the Python connection state.
                     lock_controller.disconnect()
@@ -536,6 +537,7 @@ def main(page: ft.Page):
                         f"({command}): {error}"
                     )
                     render()
+
                 elif msg_type == "bluetooth_ready":
                     state["bluetooth_status"] = "on"
                     state["bluetooth_message"] = (
@@ -572,7 +574,7 @@ def main(page: ft.Page):
             await asyncio.sleep(0.2)
 
     # ---- actions: what each tap does (logic) ----
-    
+
     def on_toggle(e):
         try:
             # Ask Python which command should be sent.

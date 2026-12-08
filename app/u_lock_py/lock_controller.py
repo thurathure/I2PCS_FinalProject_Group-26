@@ -23,6 +23,10 @@ class LockController:
         self.device_id: Optional[str] = None
         self.device_name: Optional[str] = None
 
+        # Remember the last successfully connected umbrella.
+        self.last_device_id: Optional[str] = None
+        self.last_device_name: Optional[str] = None
+
         # Bluetooth scanning information
         self.devices = {}
         self.scanning = False
@@ -146,9 +150,11 @@ class LockController:
 
         if device_id:
             self.device_id = device_id
+            self.last_device_id = device_id
 
         if device_name:
             self.device_name = device_name
+            self.last_device_name = device_name
 
         self.last_error = None
         self.pending_command = None

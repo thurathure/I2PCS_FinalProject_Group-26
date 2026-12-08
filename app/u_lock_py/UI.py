@@ -170,6 +170,7 @@ def lock_section(state, act):
     
     locked = state["locked"]
     connected = state["connected"]
+    bluetooth_status = state.get("bluetooth_status", "unknown")
     lock_known = locked is not None
 
     if not connected:
@@ -300,15 +301,37 @@ def lock_section(state, act):
     pill = card(
         ft.Row(
             [
-                ft.Container(width=8, height=8, border_radius=4, bgcolor=GREEN if connected else RED),
+                ft.Container(
+                    width=8,
+                    height=8,
+                    border_radius=4,
+                    bgcolor=(
+                        GREEN if connected else
+                        AMBER if bluetooth_status == "checking" else
+                        RED
+                    ),
+                ),
                 ft.Icon(ft.Icons.BLUETOOTH, size=14, color=MUTED),
-                ft.Text("Connected" if connected else "Disconnected", size=11, weight=SEMI, color=TEXT),
+                ft.Text(
+                    "Connected" if connected else (
+                        "Bluetooth OFF" if bluetooth_status == "off" else
+                        "Bluetooth unavailable" if bluetooth_status == "unsupported" else
+                        "Checking Bluetooth..." if bluetooth_status == "checking" else
+                        "Disconnected"
+                    ),
+                    size=11,
+                    weight=SEMI,
+                    color=TEXT,
+                ),
             ],
             spacing=8,
             alignment=ft.MainAxisAlignment.CENTER,
             tight=True,
         ),
-        radius=999, h=14, v=8,
+        on_click=lambda e: act["go"]("device"),
+        radius=999,
+        h=14,
+        v=8,
     )
 
     return ft.Column(
@@ -508,11 +531,17 @@ def bluetooth_card(state, act):
         color = RED
     elif status == "error":
         title = "Bluetooth check failed"
-        message = state["bluetooth_message"]
+        message = state.get(
+            "bluetooth_message",
+            "Please check your Bluetooth settings and try again."
+        )
         color = AMBER
     else:
         title = "Bluetooth not checked"
-        message = state["bluetooth_message"]
+        message = state.get(
+            "bluetooth_message",
+            "Please check your Bluetooth settings and try again."
+        )
         color = MUTED
 
     return card(
@@ -615,9 +644,20 @@ def device_connection_card(state, act):
 
         connection_section = [
             ft.Text(
-                connection_message,
-                size=12,
-                color=MUTED,
+                "Bluetooth is turned off. Please enable it to scan."
+                if bluetooth_status == "off" else
+                "This device does not support Bluetooth."
+                if bluetooth_status == "unsupported" else
+                "Checking your phone's Bluetooth..."
+                if bluetooth_status == "checking" else
+                "Unable to check Bluetooth. Please try again."
+                if bluetooth_status == "error" else
+                "",
+                size=11,
+                color=AMBER if bluetooth_status == "checking" else RED,
+                visible=bluetooth_status in (
+                    "off", "unsupported", "checking", "error"
+                ),
             ),
             ft.Button(
                 "Find Bluetooth Devices",

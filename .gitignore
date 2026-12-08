@@ -22,3 +22,9 @@ firmware_build/
 # Generated Python package files
 app/dist/
 app/src/*.egg-info/
+
+# Generated build artifacts
+/build/
+
+# Local editor settings
+app/u_lock_py/.vscode/
