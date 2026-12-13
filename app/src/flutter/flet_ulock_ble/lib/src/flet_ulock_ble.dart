@@ -30,7 +30,8 @@ class FletUlockBleControl extends StatefulWidget {
       _FletUlockBleControlState();
 }
 
-class _FletUlockBleControlState extends State<FletUlockBleControl> {
+class _FletUlockBleControlState
+    extends State<FletUlockBleControl> {
   DataChannel? _channel;
 
   StreamSubscription<Uint8List>? _channelSubscription;
@@ -52,6 +53,7 @@ class _FletUlockBleControlState extends State<FletUlockBleControl> {
   bool _autoReconnectInProgress = false;
 
   Completer<void>? _autoReconnectCancelCompleter;
+  Completer<void>? _autoReconnectFinishedCompleter;
 
   // ------------------------------------------------------------
   // INITIALIZATION
@@ -73,8 +75,9 @@ class _FletUlockBleControlState extends State<FletUlockBleControl> {
         FlutterBluePlus.adapterState.listen((state) {
       if (state == BluetoothAdapterState.unknown) return;
 
-      debugPrint("[U-LOCK BLE] Adapter state changed: $state");
-
+      debugPrint(
+        "[U-LOCK BLE] Adapter state changed: $state",
+      );
 
       if (state == BluetoothAdapterState.on) {
         _sendToPython({
@@ -88,15 +91,13 @@ class _FletUlockBleControlState extends State<FletUlockBleControl> {
             "Checking automatic reconnection...",
           );
 
-          _autoReconnect();
+          unawaited(_autoReconnect());
         }
       } else if (state == BluetoothAdapterState.off) {
         _sendToPython({
           "type": "bluetooth_off",
         });
 
-        // Clear stale connection references while preserving
-        // the previously connected device ID.
         unawaited(_handleBluetoothOff());
       }
     });
@@ -121,7 +122,9 @@ class _FletUlockBleControlState extends State<FletUlockBleControl> {
     );
   }
 
-  Future<void> _handlePythonMessage(Uint8List bytes) async {
+  Future<void> _handlePythonMessage(
+    Uint8List bytes,
+  ) async {
     try {
       final message = jsonDecode(utf8.decode(bytes));
 
@@ -135,11 +138,11 @@ class _FletUlockBleControlState extends State<FletUlockBleControl> {
           break;
 
         case "scan":
-          await _scan(message["timeout"] ?? 10);
+          await _scan(message["timeout"] ?? 3);
           break;
 
         case "connect":
-          await _connect(message["device_id"]);
+          await _connect(message["device_id"] as String);
           break;
 
         case "disconnect":
@@ -147,11 +150,13 @@ class _FletUlockBleControlState extends State<FletUlockBleControl> {
           break;
 
         case "write":
-          await _write(message["command"]);
+          await _write(message["command"] as String);
           break;
       }
     } catch (error) {
-      debugPrint("[U-LOCK BLE] Message handling error: $error");
+      debugPrint(
+        "[U-LOCK BLE] Message handling error: $error",
+      );
       debugPrintStack();
 
       _sendToPython({
@@ -166,7 +171,9 @@ class _FletUlockBleControlState extends State<FletUlockBleControl> {
   // ------------------------------------------------------------
 
   Future<void> _checkBluetooth() async {
-    debugPrint("[U-LOCK BLE] Checking Bluetooth state...");
+    debugPrint(
+      "[U-LOCK BLE] Checking Bluetooth state...",
+    );
 
     try {
       final supported = await FlutterBluePlus.isSupported;
@@ -191,10 +198,10 @@ class _FletUlockBleControlState extends State<FletUlockBleControl> {
             .timeout(const Duration(seconds: 5));
       }
 
-      debugPrint("[U-LOCK BLE] Current Bluetooth state: $state");
+      debugPrint(
+        "[U-LOCK BLE] Current Bluetooth state: $state",
+      );
 
-
-      // Bluetooth is already ON. Do not show the activation dialog.
       if (state == BluetoothAdapterState.on) {
         _sendToPython({
           "type": "bluetooth_ready",
@@ -202,9 +209,7 @@ class _FletUlockBleControlState extends State<FletUlockBleControl> {
         return;
       }
 
-      if (state != BluetoothAdapterState.off) {
-        return;
-      }
+      if (state != BluetoothAdapterState.off) return;
 
       _sendToPython({
         "type": "bluetooth_off",
@@ -249,7 +254,9 @@ class _FletUlockBleControlState extends State<FletUlockBleControl> {
         return;
       }
 
-      debugPrint("[U-LOCK BLE] Requesting Bluetooth activation...");
+      debugPrint(
+        "[U-LOCK BLE] Requesting Bluetooth activation...",
+      );
 
       await FlutterBluePlus.turnOn();
 
@@ -260,9 +267,13 @@ class _FletUlockBleControlState extends State<FletUlockBleControl> {
           .first
           .timeout(const Duration(seconds: 60));
 
-      debugPrint("[U-LOCK BLE] Bluetooth is now ON!");
+      debugPrint(
+        "[U-LOCK BLE] Bluetooth is now ON!",
+      );
     } catch (error) {
-      debugPrint("[U-LOCK BLE] Bluetooth check error: $error");
+      debugPrint(
+        "[U-LOCK BLE] Bluetooth check error: $error",
+      );
 
       _sendToPython({
         "type": "error",
@@ -276,12 +287,16 @@ class _FletUlockBleControlState extends State<FletUlockBleControl> {
   // ------------------------------------------------------------
 
   Future<void> _requestBluetoothPermissions() async {
-    debugPrint("[U-LOCK BLE] Requesting Bluetooth permissions...");
+    debugPrint(
+      "[U-LOCK BLE] Requesting Bluetooth permissions...",
+    );
 
     final scanStatus =
         await Permission.bluetoothScan.request();
 
-    debugPrint("[U-LOCK BLE] Scan permission: $scanStatus");
+    debugPrint(
+      "[U-LOCK BLE] Scan permission: $scanStatus",
+    );
 
     final connectStatus =
         await Permission.bluetoothConnect.request();
@@ -290,7 +305,8 @@ class _FletUlockBleControlState extends State<FletUlockBleControl> {
       "[U-LOCK BLE] Connect permission: $connectStatus",
     );
 
-    if (!scanStatus.isGranted || !connectStatus.isGranted) {
+    if (!scanStatus.isGranted ||
+        !connectStatus.isGranted) {
       throw Exception(
         "Bluetooth permissions denied. "
         "Please allow Nearby devices permission "
@@ -298,7 +314,9 @@ class _FletUlockBleControlState extends State<FletUlockBleControl> {
       );
     }
 
-    debugPrint("[U-LOCK BLE] Both permissions granted!");
+    debugPrint(
+      "[U-LOCK BLE] Both permissions granted!",
+    );
   }
 
   // ------------------------------------------------------------
@@ -309,49 +327,77 @@ class _FletUlockBleControlState extends State<FletUlockBleControl> {
     if (_isScanning ||
         _isConnecting ||
         _autoReconnectInProgress) {
-      debugPrint("[U-LOCK BLE] Scanner is currently busy.");
+      debugPrint(
+        "[U-LOCK BLE] Scanner is currently busy.",
+      );
       return;
     }
 
-    final timeoutSeconds = int.tryParse(
-          requestedTimeout.toString(),
-        ) ??
-        10;
+    const int maxDevices = 10;
+    const int maxScanSeconds = 3;
 
-    final scanDuration = timeoutSeconds.clamp(1, 30);
+    final requestedSeconds =
+        int.tryParse(requestedTimeout.toString()) ??
+            maxScanSeconds;
+
+    final scanDuration =
+        requestedSeconds.clamp(1, maxScanSeconds);
 
     final stopwatch = Stopwatch()..start();
 
     _isScanning = true;
 
     bool scanStarted = false;
+    bool deviceLimitReached = false;
+
+    final reportedDeviceIds = <String>{};
+
+    Future<void> stopScanSafely() async {
+      try {
+        if (FlutterBluePlus.isScanningNow) {
+          await FlutterBluePlus.stopScan();
+        }
+      } catch (error) {
+        debugPrint(
+          "[U-LOCK BLE] Scan stop error: $error",
+        );
+      }
+    }
 
     try {
-      debugPrint("[U-LOCK BLE] Scan request received.");
+      debugPrint(
+        "[U-LOCK BLE] Scan request received. "
+        "Limit: $maxDevices devices, "
+        "Timeout: ${scanDuration}s",
+      );
 
       await _requestBluetoothPermissions();
+
+      if (!mounted) return;
 
       debugPrint(
         "[U-LOCK BLE] Permissions ready: "
         "${stopwatch.elapsedMilliseconds} ms",
       );
 
-      if (!mounted) return;
-
       if (!await FlutterBluePlus.isSupported) {
-        throw Exception("Bluetooth LE is not supported");
+        throw Exception(
+          "Bluetooth LE is not supported",
+        );
       }
 
       if (FlutterBluePlus.isScanningNow) {
-        throw Exception("Another BLE scan is already running");
+        throw Exception(
+          "Another BLE scan is already running",
+        );
       }
-
-      final reportedDeviceIds = <String>{};
 
       _scanSubscription =
           FlutterBluePlus.onScanResults.listen(
         (results) {
           for (final result in results) {
+            if (deviceLimitReached) break;
+
             final device = result.device;
             final deviceId = device.remoteId.str;
 
@@ -364,13 +410,44 @@ class _FletUlockBleControlState extends State<FletUlockBleControl> {
                     ? result.advertisementData.advName
                     : device.platformName;
 
+            debugPrint(
+              "[U-LOCK BLE] Device "
+              "${reportedDeviceIds.length}/$maxDevices: "
+              "${name.isNotEmpty ? name : 'Unnamed'} "
+              "| $deviceId | ${result.rssi} dBm",
+            );
+
             _sendToPython({
               "type": "device_found",
               "name": name,
               "device_id": deviceId,
               "rssi": result.rssi,
             });
+
+            if (reportedDeviceIds.length >= maxDevices) {
+              deviceLimitReached = true;
+
+              debugPrint(
+                "[U-LOCK BLE] Maximum device limit reached. "
+                "Stopping scan immediately.",
+              );
+
+              unawaited(stopScanSafely());
+              break;
+            }
           }
+        },
+        onError: (error) {
+          debugPrint(
+            "[U-LOCK BLE] Scan stream error: $error",
+          );
+
+          _sendToPython({
+            "type": "error",
+            "message": error.toString(),
+          });
+
+          unawaited(stopScanSafely());
         },
       );
 
@@ -389,38 +466,50 @@ class _FletUlockBleControlState extends State<FletUlockBleControl> {
         "${stopwatch.elapsedMilliseconds} ms",
       );
 
-      await FlutterBluePlus.isScanning
-          .where((scanning) => !scanning)
-          .first
-          .timeout(
-            Duration(seconds: scanDuration + 5),
-          );
+      if (FlutterBluePlus.isScanningNow) {
+        await FlutterBluePlus.isScanning
+            .where((scanning) => !scanning)
+            .first
+            .timeout(
+              Duration(seconds: scanDuration + 3),
+            );
+      }
 
       debugPrint(
         "[U-LOCK BLE] Scan finished: "
-        "${stopwatch.elapsedMilliseconds} ms",
+        "${stopwatch.elapsedMilliseconds} ms | "
+        "Devices found: ${reportedDeviceIds.length}",
       );
+    } catch (error) {
+      debugPrint(
+        "[U-LOCK BLE] Scan failed: $error",
+      );
+
+      _sendToPython({
+        "type": "error",
+        "message": error.toString(),
+      });
     } finally {
-      if (FlutterBluePlus.isScanningNow) {
-        try {
-          await FlutterBluePlus.stopScan();
-        } catch (error) {
-          debugPrint(
-            "[U-LOCK BLE] Scan cleanup error: $error",
-          );
-        }
-      }
+      await stopScanSafely();
 
       await _scanSubscription?.cancel();
       _scanSubscription = null;
 
       _isScanning = false;
 
+      stopwatch.stop();
+
       if (scanStarted) {
         _sendToPython({
           "type": "scan_complete",
         });
       }
+
+      debugPrint(
+        "[U-LOCK BLE] Scan cleanup completed. "
+        "Total devices: ${reportedDeviceIds.length} | "
+        "Elapsed: ${stopwatch.elapsedMilliseconds} ms",
+      );
     }
   }
 
@@ -434,7 +523,9 @@ class _FletUlockBleControlState extends State<FletUlockBleControl> {
         _isScanning ||
         _lastConnectedDeviceId == null ||
         _device != null ||
-        _manualDisconnect) {
+        _manualDisconnect ||
+        FlutterBluePlus.adapterStateNow !=
+            BluetoothAdapterState.on) {
       return;
     }
 
@@ -442,13 +533,15 @@ class _FletUlockBleControlState extends State<FletUlockBleControl> {
 
     final targetDeviceId = _lastConnectedDeviceId!;
 
+    final foundCompleter = Completer<bool>();
+    final cancelCompleter = Completer<void>();
+    final finishedCompleter = Completer<void>();
+
     StreamSubscription<List<ScanResult>>?
         autoScanSubscription;
 
-    final foundCompleter = Completer<bool>();
-    final cancelCompleter = Completer<void>();
-
     _autoReconnectCancelCompleter = cancelCompleter;
+    _autoReconnectFinishedCompleter = finishedCompleter;
 
     try {
       debugPrint(
@@ -461,14 +554,18 @@ class _FletUlockBleControlState extends State<FletUlockBleControl> {
       if (_manualDisconnect ||
           targetDeviceId != _lastConnectedDeviceId ||
           !mounted) {
-        debugPrint(
-          "[U-LOCK BLE] Automatic reconnection cancelled.",
-        );
         return;
       }
 
       if (!await FlutterBluePlus.isSupported) {
-        throw Exception("Bluetooth LE is not supported");
+        throw Exception(
+          "Bluetooth LE is not supported",
+        );
+      }
+
+      if (FlutterBluePlus.adapterStateNow !=
+          BluetoothAdapterState.on) {
+        return;
       }
 
       if (FlutterBluePlus.isScanningNow) {
@@ -514,10 +611,14 @@ class _FletUlockBleControlState extends State<FletUlockBleControl> {
           !_manualDisconnect &&
           targetDeviceId == _lastConnectedDeviceId) {
         debugPrint(
-          "[U-LOCK BLE] Previous U-LOCK found. Reconnecting...",
+          "[U-LOCK BLE] Previous U-LOCK found. "
+          "Reconnecting...",
         );
 
-        await _connect(targetDeviceId);
+        await _connect(
+          targetDeviceId,
+          isAutoReconnect: true,
+        );
       } else {
         debugPrint(
           "[U-LOCK BLE] Previous U-LOCK was not found "
@@ -548,7 +649,18 @@ class _FletUlockBleControlState extends State<FletUlockBleControl> {
         _autoReconnectCancelCompleter = null;
       }
 
+      if (identical(
+        _autoReconnectFinishedCompleter,
+        finishedCompleter,
+      )) {
+        _autoReconnectFinishedCompleter = null;
+      }
+
       _autoReconnectInProgress = false;
+
+      if (!finishedCompleter.isCompleted) {
+        finishedCompleter.complete();
+      }
     }
   }
 
@@ -557,7 +669,6 @@ class _FletUlockBleControlState extends State<FletUlockBleControl> {
   // ------------------------------------------------------------
 
   Future<void> _cleanupCancelledConnection() async {
-    // Clear references immediately so no new command can use them.
     final oldDevice = _device;
     _device = null;
 
@@ -599,7 +710,35 @@ class _FletUlockBleControlState extends State<FletUlockBleControl> {
   // BLE CONNECTION
   // ------------------------------------------------------------
 
-  Future<void> _connect(String deviceId) async {
+  Future<void> _connect(
+    String deviceId, {
+    bool isAutoReconnect = false,
+  }) async {
+    // A manual connection takes priority over an automatic search.
+    if (!isAutoReconnect && _autoReconnectInProgress) {
+      debugPrint(
+        "[U-LOCK BLE] Cancelling automatic reconnection "
+        "for manual device selection.",
+      );
+
+      _manualDisconnect = true;
+
+      final cancelCompleter =
+          _autoReconnectCancelCompleter;
+
+      if (cancelCompleter != null &&
+          !cancelCompleter.isCompleted) {
+        cancelCompleter.complete();
+      }
+
+      final finishedCompleter =
+          _autoReconnectFinishedCompleter;
+
+      if (finishedCompleter != null) {
+        await finishedCompleter.future;
+      }
+    }
+
     if (_isConnecting) {
       debugPrint(
         "[U-LOCK BLE] Connection already in progress.",
@@ -618,7 +757,6 @@ class _FletUlockBleControlState extends State<FletUlockBleControl> {
     _manualDisconnect = false;
 
     try {
-      // Stop an active scan immediately.
       if (FlutterBluePlus.isScanningNow) {
         debugPrint(
           "[U-LOCK BLE] Stopping scan before connection...",
@@ -658,7 +796,7 @@ class _FletUlockBleControlState extends State<FletUlockBleControl> {
 
       if (_manualDisconnect ||
           !mounted ||
-          _device == null) {
+          !identical(_device, device)) {
         debugPrint(
           "[U-LOCK BLE] Connection cancelled by user.",
         );
@@ -673,26 +811,51 @@ class _FletUlockBleControlState extends State<FletUlockBleControl> {
           "[U-LOCK BLE] Device connection state: $state",
         );
 
-        if (state == BluetoothConnectionState.disconnected) {
+        if (state != BluetoothConnectionState.disconnected) {
+          return;
+        }
+
+        if (!identical(_device, device)) return;
+
+        debugPrint(
+          "[U-LOCK BLE] Unexpected disconnection detected.",
+        );
+
+        _device = null;
+        _writeCharacteristic = null;
+
+        final notifySubscription = _notifySubscription;
+        _notifySubscription = null;
+
+        final connectionSubscription =
+            _connectionStateSubscription;
+        _connectionStateSubscription = null;
+
+        unawaited(
+          notifySubscription?.cancel() ??
+              Future<void>.value(),
+        );
+
+        unawaited(
+          connectionSubscription?.cancel() ??
+              Future<void>.value(),
+        );
+
+        _sendToPython({
+          "type": "disconnected",
+        });
+
+        // Automatically reconnect only if this was not
+        // a user-requested disconnection.
+        if (!_manualDisconnect &&
+            _lastConnectedDeviceId == device.remoteId.str &&
+            FlutterBluePlus.adapterStateNow ==
+                BluetoothAdapterState.on) {
           debugPrint(
-            "[U-LOCK BLE] Unexpected disconnection detected.",
+            "[U-LOCK BLE] Attempting automatic reconnection...",
           );
 
-          // Only clean up if this is still the active device.
-          if (!identical(_device, device)) return;
-
-          _device = null;
-          _writeCharacteristic = null;
-
-          _notifySubscription?.cancel();
-          _notifySubscription = null;
-
-          _connectionStateSubscription?.cancel();
-          _connectionStateSubscription = null;
-
-          _sendToPython({
-            "type": "disconnected",
-          });
+          unawaited(_autoReconnect());
         }
       });
 
@@ -700,7 +863,7 @@ class _FletUlockBleControlState extends State<FletUlockBleControl> {
 
       if (_manualDisconnect ||
           !mounted ||
-          _device == null) {
+          !identical(_device, device)) {
         debugPrint(
           "[U-LOCK BLE] Connection cancelled during discovery.",
         );
@@ -764,13 +927,16 @@ class _FletUlockBleControlState extends State<FletUlockBleControl> {
       _notifySubscription =
           notifyChar.onValueReceived.listen(
         (value) {
+          if (!identical(_device, device)) return;
+
           final notification = utf8.decode(
             value,
             allowMalformed: true,
           );
 
           debugPrint(
-            "[U-LOCK BLE] Notification received: $notification",
+            "[U-LOCK BLE] Notification received: "
+            "$notification",
           );
 
           _sendToPython({
@@ -787,7 +953,7 @@ class _FletUlockBleControlState extends State<FletUlockBleControl> {
 
       if (_manualDisconnect ||
           !mounted ||
-          _device == null) {
+          !identical(_device, device)) {
         await _cleanupCancelledConnection();
         return;
       }
@@ -796,7 +962,7 @@ class _FletUlockBleControlState extends State<FletUlockBleControl> {
 
       if (_manualDisconnect ||
           !mounted ||
-          _device == null) {
+          !identical(_device, device)) {
         debugPrint(
           "[U-LOCK BLE] Connection cancelled during notification setup.",
         );
@@ -869,8 +1035,6 @@ class _FletUlockBleControlState extends State<FletUlockBleControl> {
         utf8.encode(command),
       );
 
-      // Do not report success if the device was disconnected
-      // while the write operation was in progress.
       if (_device == null ||
           _manualDisconnect ||
           !identical(
@@ -915,7 +1079,6 @@ class _FletUlockBleControlState extends State<FletUlockBleControl> {
     _manualDisconnect = true;
     _lastConnectedDeviceId = null;
 
-    // Cancel an automatic reconnection immediately.
     final cancelCompleter =
         _autoReconnectCancelCompleter;
 
@@ -924,7 +1087,6 @@ class _FletUlockBleControlState extends State<FletUlockBleControl> {
       cancelCompleter.complete();
     }
 
-    // Stop any active scan.
     try {
       if (FlutterBluePlus.isScanningNow) {
         await FlutterBluePlus.stopScan();
@@ -957,6 +1119,14 @@ class _FletUlockBleControlState extends State<FletUlockBleControl> {
     await _notifySubscription?.cancel();
     await _adapterStateSubscription?.cancel();
 
+    final cancelCompleter =
+        _autoReconnectCancelCompleter;
+
+    if (cancelCompleter != null &&
+        !cancelCompleter.isCompleted) {
+      cancelCompleter.complete();
+    }
+
     try {
       if (FlutterBluePlus.isScanningNow) {
         await FlutterBluePlus.stopScan();
@@ -970,20 +1140,12 @@ class _FletUlockBleControlState extends State<FletUlockBleControl> {
     await _cleanupCancelledConnection();
 
     _channel?.close();
+    _channel = null;
   }
 
   @override
   void dispose() {
     _manualDisconnect = true;
-
-    final cancelCompleter =
-        _autoReconnectCancelCompleter;
-
-    if (cancelCompleter != null &&
-        !cancelCompleter.isCompleted) {
-      cancelCompleter.complete();
-    }
-
     unawaited(_disposeBle());
 
     super.dispose();
