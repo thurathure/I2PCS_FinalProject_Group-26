@@ -1,5 +1,6 @@
 ﻿import flet as ft
 from datetime import datetime
+from weather import CITIES, DEFAULT_CITY
 
 # =====================================================================
 # 1. COLOR AND WEATHER VARIABLES
@@ -112,14 +113,30 @@ class FakeUmbrella:
     def drain(self):
         self.battery = max(0, self.battery - 10)
 
+CONDITION_ICON = {
+    "sunny": ft.Icons.WB_SUNNY,
+    "cloudy": ft.Icons.CLOUD_QUEUE,
+    "dark_cloud": ft.Icons.CLOUD,
+    "rain": ft.Icons.WATER_DROP,
+    "thunderstorm": ft.Icons.BOLT,
+}
+
 state = {
     "tab": "control",
-    "condition": "thunderstorm",
-    "temp": 15,
-    "location": "Your location",
-    "wind": 18,
-    "humidity": 78,
-    "rain_time": "16:00",
+    "condition": "cloudy",
+    "temp": "--",
+    "city": DEFAULT_CITY,
+    "location": DEFAULT_CITY,
+    "wind": "--",
+    "humidity": "--",
+    "rain_time": None,
+    "raining_now": False,
+    "rain_until": None,
+    "rain_chance": 0,
+    "hourly": [],
+    "weather_status": "loading",   # loading | ok | error
+    "weather_updated": "",
+    "picker_open": False,
     "connected": True,
     "banner_visible": True,
     "bluetooth_status": "unknown",
@@ -137,12 +154,15 @@ def header(state, act):
             ft.Column(
                 [
                     ft.Text("UmbrellaOS", size=15, weight=BOLD, color=TEXT),
-                    ft.Row(
-                        [
-                            ft.Text(state["location"], size=12, color=MUTED),
-                            ft.Icon(ft.Icons.CHEVRON_RIGHT, size=14, color=MUTED),
-                        ],
-                        spacing=0,
+                    ft.Container(
+                        on_click=act["toggle_picker"],
+                        content=ft.Row(
+                            [
+                                ft.Text(state["location"], size=12, color=MUTED),
+                                ft.Icon(ft.Icons.CHEVRON_RIGHT, size=14, color=MUTED),
+                            ],
+                            spacing=0,
+                        ),
                     ),
                 ],
                 spacing=2,
@@ -167,51 +187,21 @@ def header(state, act):
     )
 
 def lock_section(state, act):
-    
     locked = state["locked"]
     connected = state["connected"]
-    bluetooth_status = state.get("bluetooth_status", "unknown")
-    lock_known = locked is not None
-
-    if not connected:
-        status_text = "Disconnected"
-        status_color = MUTED
-    elif not lock_known:
-        status_text = "Waiting for lock status..."
-        status_color = AMBER
-    elif locked:
-        status_text = "Locked"
-        status_color = ICE
-    else:
-        status_text = "Unlocked"
-        status_color = GREEN
 
     status = ft.Row(
         [
             ft.Container(
-                width=44,
-                height=44,
-                border_radius=22,
-                alignment=CENTER,
+                width=44, height=44, border_radius=22, alignment=CENTER,
                 bgcolor=tint("#FFFFFF", 0.06),
                 border=border(tint("#FFFFFF", 0.12)),
-                content=ft.Icon(
-                    ft.Icons.LOCK if locked is True
-                    else ft.Icons.LOCK_OPEN if locked is False
-                    else ft.Icons.HELP_OUTLINE,
-                    color=status_color,
-                    size=20,
-                ),
+                content=ft.Icon(ft.Icons.LOCK if locked else ft.Icons.LOCK_OPEN, color=ICE if locked else GREEN, size=20),
             ),
             ft.Column(
                 [
                     small_label("Smart lock"),
-                    ft.Text(
-                        status_text,
-                        size=20,
-                        weight=BOLD,
-                        color=TEXT,
-                    ),
+                    ft.Text("Locked" if locked else "Unlocked", size=26, weight=BOLD, color=TEXT),
                 ],
                 spacing=0,
             ),
@@ -219,75 +209,28 @@ def lock_section(state, act):
         alignment=ft.MainAxisAlignment.CENTER,
         spacing=12,
     )
-
-    if not connected or not lock_known:
+    if not connected:
         colors = ["#4A5963", "#34424B"]
     elif locked:
         colors = [ICE, ICE_DEEP]
     else:
         colors = [MINT, MINT_DEEP]
-
-    action = (
-        "Waiting..."
-        if not lock_known
-        else "Unlock" if locked
-        else "Lock"
-    )
-
-    hint = (
-        "Waiting for ESP32"
-        if not lock_known
-        else "Press to release" if locked
-        else "Press to secure"
-    )
-
+    action = "Unlock" if locked else "Lock"
+    hint = "Press to release" if locked else "Press to secure"
     button = ft.Container(
-        width=200,
-        height=200,
-        border_radius=100,
-        alignment=CENTER,
+        width=200, height=200, border_radius=100, alignment=CENTER,
         bgcolor=tint("#FFFFFF", 0.04),
         border=border(tint("#FFFFFF", 0.08)),
         content=ft.Container(
-            width=164,
-            height=164,
-            border_radius=82,
-            alignment=CENTER,
-            gradient=ft.LinearGradient(
-                begin=TOP,
-                end=BOTTOM,
-                colors=colors,
-            ),
-            shadow=ft.BoxShadow(
-                blur_radius=50,
-                color=tint(ICE_DEEP, 0.35),
-                offset=ft.Offset(0, 10),
-            ),
-            on_click=(
-                act["toggle"]
-                if connected and lock_known
-                else None
-            ),
+            width=164, height=164, border_radius=82, alignment=CENTER,
+            gradient=ft.LinearGradient(begin=TOP, end=BOTTOM, colors=colors),
+            shadow=ft.BoxShadow(blur_radius=50, color=tint(ICE_DEEP, 0.35), offset=ft.Offset(0, 10)),
+            on_click=act["toggle"] if connected else None,
             content=ft.Column(
                 [
-                    ft.Icon(
-                        ft.Icons.LOCK_OPEN if locked is True
-                        else ft.Icons.LOCK if locked is False
-                        else ft.Icons.HOURGLASS_EMPTY,
-                        color=INK,
-                        size=30,
-                    ),
-                    ft.Text(
-                        action,
-                        size=20,
-                        weight=BOLD,
-                        color=INK,
-                    ),
-                    ft.Text(
-                        hint,
-                        size=10,
-                        color=tint(INK, 0.6),
-                    ),
+                    ft.Icon(ft.Icons.LOCK_OPEN if locked else ft.Icons.LOCK, color=INK, size=30),
+                    ft.Text(action, size=20, weight=BOLD, color=INK),
+                    ft.Text(hint, size=10, color=tint(INK, 0.6)),
                 ],
                 spacing=4,
                 alignment=ft.MainAxisAlignment.CENTER,
@@ -296,42 +239,18 @@ def lock_section(state, act):
         ),
     )
 
-
-
     pill = card(
         ft.Row(
             [
-                ft.Container(
-                    width=8,
-                    height=8,
-                    border_radius=4,
-                    bgcolor=(
-                        GREEN if connected else
-                        AMBER if bluetooth_status == "checking" else
-                        RED
-                    ),
-                ),
+                ft.Container(width=8, height=8, border_radius=4, bgcolor=GREEN if connected else RED),
                 ft.Icon(ft.Icons.BLUETOOTH, size=14, color=MUTED),
-                ft.Text(
-                    "Connected" if connected else (
-                        "Bluetooth OFF" if bluetooth_status == "off" else
-                        "Bluetooth unavailable" if bluetooth_status == "unsupported" else
-                        "Checking Bluetooth..." if bluetooth_status == "checking" else
-                        "Disconnected"
-                    ),
-                    size=11,
-                    weight=SEMI,
-                    color=TEXT,
-                ),
+                ft.Text("Connected" if connected else "Disconnected", size=11, weight=SEMI, color=TEXT),
             ],
             spacing=8,
             alignment=ft.MainAxisAlignment.CENTER,
             tight=True,
         ),
-        on_click=lambda e: act["go"]("device"),
-        radius=999,
-        h=14,
-        v=8,
+        radius=999, h=14, v=8,
     )
 
     return ft.Column(
@@ -366,12 +285,19 @@ def advisory_card(state, act):
 
 def weather_summary(state, act):
     title, subtitle = WEATHER_TEXT[state["condition"]]
+    status = state["weather_status"]
+    if status == "loading":
+        label = "Updating..."
+    elif status == "error":
+        label = "Offline · tap to retry"
+    else:
+        label = f"Updated · {state['weather_updated']}"
     left = ft.Container(
-        on_click=act["cycle"],
+        on_click=act["refresh"],
         content=ft.Column(
             [
-                small_label(f"Today Â· {datetime.now().strftime('%H:%M')}"),
-                ft.Text(f"{state['temp']}Â°", size=72, weight=THIN, color=TEXT),
+                small_label(label),
+                ft.Text(f"{state['temp']}°", size=72, weight=THIN, color=TEXT),
             ],
             spacing=0,
         ),
@@ -390,6 +316,18 @@ def weather_summary(state, act):
         vertical_alignment=ft.CrossAxisAlignment.END,
     )
 
+def rain_headline(state, short=False):
+    if state["raining_now"]:
+        text = "Raining now"
+        if state["rain_until"]:
+            text += f" · until about {state['rain_until']}"
+        return text
+    if state["rain_time"]:
+        return (f"Rain expected around {state['rain_time']}" if short
+                else f"Rain likely around {state['rain_time']}")
+    return "No rain expected soon" if short else "No rain expected in the next 12 hours"
+
+
 def conditions_card(state, act):
     def stat(icon, value):
         return ft.Row([ft.Icon(icon, size=14, color=MUTED), ft.Text(value, size=11, color=MUTED)], spacing=4)
@@ -400,7 +338,10 @@ def conditions_card(state, act):
                 ft.Column(
                     [
                         small_label("Local conditions"),
-                        ft.Text(f"Rain expected around {state['rain_time']}" if state["rain_time"] else "No rain expected", size=14, weight=SEMI, color=TEXT),
+                        ft.Text(
+                            rain_headline(state, short=True),
+                            size=14, weight=SEMI, color=TEXT,
+                        ),
                     ],
                     spacing=2,
                     expand=True,
@@ -414,9 +355,9 @@ def conditions_card(state, act):
         ),
     )
 
+
 def rain_banner(state, act):
-    rain_likely = state["condition"] in ("rain", "thunderstorm") or state["rain_time"]
-    if not state["banner_visible"] or not rain_likely:
+    if not state["banner_visible"] or state["condition"] not in ("rain", "thunderstorm"):
         return None
     body = ft.Column(
         [
@@ -428,7 +369,7 @@ def rain_banner(state, act):
                 spacing=8,
             ),
             ft.Text(
-                "Rain predicted today â€” Donâ€™t forget to bring your umbrella!",
+                "Rain predicted today — Don’t forget to bring your umbrella!",
                 size=12, color=tint("#FFFFFF", 0.8),
             ),
         ],
@@ -451,8 +392,7 @@ def rain_banner(state, act):
 def bottom_nav(state, act):
     tabs = [("control", ft.Icons.HOME, "Control"),
             ("weather", ft.Icons.CLOUD, "Weather"),
-            ("device", ft.Icons.SMARTPHONE, "Device")
-    ]
+            ("device", ft.Icons.SMARTPHONE, "Device")]
     items = []
     for key, icon, name in tabs:
         on = state["tab"] == key
@@ -493,6 +433,7 @@ def placeholder_card(title, note):
 def control_screen(state, act):
     return with_gaps([
         header(state, act),
+        city_picker(state, act),
         weather_summary(state, act),
         rain_banner(state, act),
         lock_section(state, act),
@@ -503,11 +444,93 @@ def control_screen(state, act):
 def weather_screen(state, act):
     return with_gaps([
         header(state, act),
+        city_picker(state, act),
         weather_summary(state, act),
-        placeholder_card("Slot: hourly forecast", "Weather feature: next 12 hours go here."),
-        placeholder_card("Slot: rain prediction", "Weather feature: when rain starts and how likely."),
+        hourly_card(state, act),
+        rain_card(state, act),
         conditions_card(state, act),
     ])
+
+
+def hourly_card(state, act):
+    hours = state["hourly"]
+    if not hours:
+        return placeholder_card("Hourly forecast", "Loading forecast...")
+
+    def cell(h):
+        return ft.Container(
+            width=56,
+            content=ft.Column(
+                [
+                    ft.Text(h["time"], size=11, color=MUTED),
+                    ft.Icon(CONDITION_ICON[h["condition"]], size=22, color=ICE),
+                    ft.Text(f"{h['temp']}°", size=14, weight=BOLD, color=TEXT),
+                    ft.Text(f"{h['rain_prob']}%", size=10, color=ICE_DEEP),
+                ],
+                spacing=6,
+                horizontal_alignment=ft.CrossAxisAlignment.CENTER,
+            ),
+        )
+
+    return card(
+        ft.Column(
+            [
+                small_label("Next 12 hours"),
+                ft.Row([cell(h) for h in hours], scroll=ft.ScrollMode.AUTO, spacing=4),
+            ],
+            spacing=10,
+        )
+    )
+
+
+def rain_card(state, act):
+    if state["weather_status"] != "ok" and not state["hourly"]:
+        return placeholder_card("Rain prediction", "Loading rain prediction...")
+    title = rain_headline(state)
+    if state["raining_now"] or state["rain_time"]:
+        advice = "Take your umbrella with you."
+        color = ICE
+    else:
+        advice = "You can leave the umbrella at home."
+        color = GREEN
+    return card(
+        ft.Column(
+            [
+                small_label("Rain prediction", color),
+                ft.Text(title, size=15, weight=BOLD, color=TEXT),
+                ft.Text(f"Highest chance: {state['rain_chance']}%", size=12, color=MUTED),
+                ft.Text(advice, size=12, color=tint("#FFFFFF", 0.75)),
+            ],
+            spacing=4,
+        ),
+        outline=tint(color, 0.30),
+    )
+
+
+def city_picker(state, act):
+    if not state["picker_open"]:
+        return None
+    items = [
+        ft.Container(
+            on_click=lambda e, c=name: act["pick_city"](c),
+            padding=ft.Padding(left=4, top=10, right=4, bottom=10),
+            content=ft.Text(
+                name, size=13,
+                weight=BOLD if name == state["city"] else None,
+                color=ICE if name == state["city"] else TEXT,
+            ),
+        )
+        for name in CITIES
+    ]
+    return card(
+        ft.Column(
+            [
+                small_label("Choose city"),
+                ft.Column(items, scroll=ft.ScrollMode.AUTO, height=220, spacing=0),
+            ],
+            spacing=8,
+        )
+    )
 
 
 def bluetooth_card(state, act):
@@ -531,17 +554,11 @@ def bluetooth_card(state, act):
         color = RED
     elif status == "error":
         title = "Bluetooth check failed"
-        message = state.get(
-            "bluetooth_message",
-            "Please check your Bluetooth settings and try again."
-        )
+        message = state["bluetooth_message"]
         color = AMBER
     else:
         title = "Bluetooth not checked"
-        message = state.get(
-            "bluetooth_message",
-            "Please check your Bluetooth settings and try again."
-        )
+        message = state["bluetooth_message"]
         color = MUTED
 
     return card(
@@ -587,119 +604,6 @@ def bluetooth_card(state, act):
     )
 
 
-
-def device_connection_card(state, act):
-    """Display the U-LOCK connection status and scanner entry point."""
-
-    connected = state.get("connected", False)
-    scan_status = state.get("scan_status", "idle")
-    bluetooth_status = state.get("bluetooth_status", "unknown")
-
-    selected_name = state.get("selected_device_name")
-    connection_message = state.get(
-        "connection_message",
-        "No umbrella connected."
-    )
-
-    if connected:
-        connection_section = [
-            ft.Row(
-                [
-                    icon_box(
-                        ft.Icons.CHECK_CIRCLE,
-                        GREEN,
-                        tint(GREEN, 0.15),
-                    ),
-                    ft.Column(
-                        [
-                            ft.Text(
-                                selected_name or "U-LOCK",
-                                size=17,
-                                weight=BOLD,
-                                color=TEXT,
-                            ),
-                            ft.Text(
-                                "Successfully connected",
-                                size=12,
-                                color=GREEN,
-                            ),
-                        ],
-                        spacing=3,
-                        expand=True,
-                    ),
-                ],
-                spacing=12,
-            ),
-            ft.Button(
-                "Disconnect",
-                on_click=act["disconnect"],
-            ),
-        ]
-
-    else:
-        scan_disabled = (
-            bluetooth_status != "on"
-            or scan_status in ("scanning", "connecting")
-        )
-
-        connection_section = [
-            ft.Text(
-                "Bluetooth is turned off. Please enable it to scan."
-                if bluetooth_status == "off" else
-                "This device does not support Bluetooth."
-                if bluetooth_status == "unsupported" else
-                "Checking your phone's Bluetooth..."
-                if bluetooth_status == "checking" else
-                "Unable to check Bluetooth. Please try again."
-                if bluetooth_status == "error" else
-                "",
-                size=11,
-                color=AMBER if bluetooth_status == "checking" else RED,
-                visible=bluetooth_status in (
-                    "off", "unsupported", "checking", "error"
-                ),
-            ),
-            ft.Button(
-                "Find Bluetooth Devices",
-                icon=ft.Icons.BLUETOOTH_SEARCHING,
-                on_click=act["open_scanner"],
-                disabled=scan_disabled,
-            ),
-        ]
-
-    return card(
-        ft.Column(
-            [
-                ft.Row(
-                    [
-                        icon_box(
-                            ft.Icons.DEVICES,
-                            ICE,
-                            tint(ICE, 0.15),
-                        ),
-                        ft.Column(
-                            [
-                                small_label("U-LOCK DEVICE"),
-                                ft.Text(
-                                    "Device connection",
-                                    size=16,
-                                    weight=BOLD,
-                                    color=TEXT,
-                                ),
-                            ],
-                            spacing=3,
-                            expand=True,
-                        ),
-                    ],
-                    spacing=12,
-                ),
-                *connection_section,
-            ],
-            spacing=12,
-        )
-    )
-
-
 def device_screen(state, act):
     message, color = battery_status(state["battery"])
     battery = card(
@@ -716,11 +620,10 @@ def device_screen(state, act):
     )
     drain = ft.Button("Drain battery (test)", on_click=act["drain"])
     return with_gaps([
-    header(state, act),
-    battery,
-    drain,
-    bluetooth_card(state, act),
-    device_connection_card(state, act),
+        header(state, act),
+        battery,
+        drain,
+        bluetooth_card(state, act),
     ])
 
 
