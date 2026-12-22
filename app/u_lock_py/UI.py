@@ -16,6 +16,7 @@ RED = "#FF5A5F"
 YELLOW = "#F4D35E"
 MINT = "#CFF7DE"
 MINT_DEEP = "#3DDC84"
+NAV_MUTED = "#8FA3AE"
 
 PAD = 20 
 GAP_S, GAP_M = 8, 16
@@ -37,6 +38,31 @@ SKY = {
     "thunderstorm": ["#0B1318", "#1B2A33"],
 }
 CONDITIONS = list(SKY.keys())
+# Dynamic weather text colors
+LABEL = "#D5E0E8"
+ACCENT_TEXT = "#CFEFFC"
+
+# Fixed bottom navigation colors
+NAV_MUTED = "#8FA3AE"
+
+# Bluetooth button colors
+BUTTON_BG = "#174A70"
+BUTTON_TEXT = "#FFFFFF"
+
+
+def update_text_palette(condition):
+    global TEXT, MUTED, LABEL, ACCENT_TEXT
+
+    if condition == "sunny":
+        TEXT = "#102A43"
+        MUTED = "#334E68"
+        LABEL = "#243B53"
+        ACCENT_TEXT = "#174A70"
+    else:
+        TEXT = "#FFFFFF"
+        MUTED = "#D5E0E8"
+        LABEL = "#C4D2DE"
+        ACCENT_TEXT = "#CFEFFC"
 
 WEATHER_TEXT = {
     "sunny":        ("Sunny", "Clear skies today"),
@@ -46,6 +72,16 @@ WEATHER_TEXT = {
     "thunderstorm": ("Thunderstorm", "Severe weather in your area"),
 }
 
+def update_text_palette(condition):
+    global TEXT, MUTED
+
+    if condition == "sunny":
+        TEXT = "#102A43"
+        MUTED = "#334E68"
+    else:
+        TEXT = "#FFFFFF"
+        MUTED = "#D5E0E8"
+        
 
 # =====================================================================
 # 2. TEMPLATE DESIGN
@@ -73,8 +109,16 @@ def with_gaps(items, height=GAP_M):
         out.append(item)
     return out
 
-def small_label(text, color=MUTED):
-    return ft.Text(text.upper(), size=10, weight=BOLD, color=color)
+def small_label(text, color=None):
+    if color is None:
+        color = LABEL
+
+    return ft.Text(
+        text.upper(),
+        size=10,
+        weight=BOLD,
+        color=color,
+    )
 
 def tint(hex_color, opacity):
     return f"#{round(opacity * 255):02X}{hex_color.lstrip('#')}"
@@ -296,8 +340,13 @@ def weather_summary(state, act):
         on_click=act["refresh"],
         content=ft.Column(
             [
-                small_label(label),
-                ft.Text(f"{state['temp']}°", size=72, weight=THIN, color=TEXT),
+                small_label(label, MUTED),
+                ft.Text(
+                    subtitle,
+                    size=12,
+                    color=MUTED,
+                    text_align=ft.TextAlign.RIGHT,
+                ),
             ],
             spacing=0,
         ),
@@ -396,7 +445,7 @@ def bottom_nav(state, act):
     items = []
     for key, icon, name in tabs:
         on = state["tab"] == key
-        color = ICE if on else MUTED
+        color = ICE if on else NAV_MUTED
         items.append(
             ft.Container(
                 on_click=lambda e, k=key: act["go"](k),
@@ -421,7 +470,10 @@ def bottom_nav(state, act):
 def placeholder_card(title, note):
     return card(
         ft.Column(
-            [small_label(title, ICE), ft.Text(note, size=13, color=tint("#FFFFFF", 0.75))],
+            [
+                small_label(title, ACCENT_TEXT),
+                ft.Text(note, size=13, color=MUTED),
+            ],
             spacing=4,
         ),
         outline=tint(ICE, 0.25),
@@ -463,9 +515,23 @@ def hourly_card(state, act):
             content=ft.Column(
                 [
                     ft.Text(h["time"], size=11, color=MUTED),
-                    ft.Icon(CONDITION_ICON[h["condition"]], size=22, color=ICE),
-                    ft.Text(f"{h['temp']}°", size=14, weight=BOLD, color=TEXT),
-                    ft.Text(f"{h['rain_prob']}%", size=10, color=ICE_DEEP),
+                    ft.Icon(
+                        CONDITION_ICON[h["condition"]],
+                        size=22,
+                        color=ACCENT_TEXT,
+                    ),
+                    ft.Text(
+                        f"{h['temp']}°",
+                        size=14,
+                        weight=BOLD,
+                        color=TEXT,
+                    ),
+                    ft.Text(
+                        f"{h['rain_prob']}%",
+                        size=11,
+                        weight=SEMI,
+                        color=ACCENT_TEXT,
+                    ),
                 ],
                 spacing=6,
                 horizontal_alignment=ft.CrossAxisAlignment.CENTER,
@@ -499,7 +565,7 @@ def rain_card(state, act):
                 small_label("Rain prediction", color),
                 ft.Text(title, size=15, weight=BOLD, color=TEXT),
                 ft.Text(f"Highest chance: {state['rain_chance']}%", size=12, color=MUTED),
-                ft.Text(advice, size=12, color=tint("#FFFFFF", 0.75)),
+                ft.Text(advice, size=12, color=MUTED),
             ],
             spacing=4,
         ),
@@ -596,6 +662,10 @@ def bluetooth_card(state, act):
                     "Check again",
                     on_click=act["check_bluetooth"],
                     disabled=(status == "checking"),
+                    style=ft.ButtonStyle(
+                        color=BUTTON_TEXT,
+                        bgcolor=BUTTON_BG,
+                    ),
                 ),
             ],
             spacing=12,
