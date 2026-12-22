@@ -62,6 +62,8 @@ def main(page: ft.Page):
         s["locked"] = umbrella.locked
         s["battery"] = umbrella.battery
 
+        update_text_palette(s["condition"])
+
         body = ft.Column(
             SCREENS[s["tab"]](s, act),
             scroll=ft.ScrollMode.AUTO,
