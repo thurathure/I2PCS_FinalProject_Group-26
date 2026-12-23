@@ -25,3 +25,15 @@ module = "main"
 "android.permission.BLUETOOTH" = { maxSdkVersion = "30" }
 "android.permission.BLUETOOTH_ADMIN" = { maxSdkVersion = "30" }
 "android.permission.ACCESS_FINE_LOCATION" = { maxSdkVersion = "30" }
+
+[tool.flet.splash]
+color = "#101D35"
+dark_color = "#101D35"
+
+[tool.flet.boot_screen.flet]
+theme_mode = "dark"
+bgcolor_dark = "#101D35"
+spinner_size = 0
+startup_message = ""
+prepare_message = ""
+fade_out_duration = 200
