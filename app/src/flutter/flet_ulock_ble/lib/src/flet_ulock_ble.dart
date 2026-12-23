@@ -409,7 +409,11 @@ class _FletUlockBleControlState
                 result.advertisementData.advName.isNotEmpty
                     ? result.advertisementData.advName
                     : device.platformName;
-
+            // Only report devices identified as U-Lock.
+            if (!name.toUpperCase().contains("U-LOCK")) {
+              reportedDeviceIds.remove(deviceId);
+              continue;
+            }
             debugPrint(
               "[U-LOCK BLE] Device "
               "${reportedDeviceIds.length}/$maxDevices: "
