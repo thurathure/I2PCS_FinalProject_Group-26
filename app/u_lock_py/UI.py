@@ -1,13 +1,29 @@
-﻿import flet as ft
+﻿import random
 from datetime import datetime
+
+import flet as ft
+
+try:
+    import flet.canvas as cv
+except Exception:      # versi Flet tanpa canvas
+    cv = None
+
 from weather import CITIES, DEFAULT_CITY
 
 # =====================================================================
-# 1. COLOR AND WEATHER VARIABLES
+# 1. COLORS, SIZES, WEATHER TABLES
 # =====================================================================
 INK = "#0B1318"
 TEXT = "#FFFFFF"
-MUTED = "#8FA3AE"
+MUTED = "#D5E0E8"
+LABEL = "#C4D2DE"
+ACCENT_TEXT = "#CFEFFC"
+CARD_BG = "#12FFFFFF"       # white 7%
+CARD_BORDER = "#1AFFFFFF"   # white 10%
+LOGO_U = "#FFFFFF"
+LOGO_LOCK = "#CFEFFC"
+LOGO_ARC = "#CFEFFC"
+
 ICE = "#CFEFFC"
 ICE_DEEP = "#5BB3E0"
 AMBER = "#F5B041"
@@ -16,53 +32,32 @@ RED = "#FF5A5F"
 YELLOW = "#F4D35E"
 MINT = "#CFF7DE"
 MINT_DEEP = "#3DDC84"
-NAV_MUTED = "#8FA3AE"
 
-PAD = 20 
+NAV_MUTED = "#8FA3AE"       # bottom nav colour (does not change with weather)
+BUTTON_BG = "#174A70"
+BUTTON_TEXT = "#FFFFFF"
+
+PAD = 20
 GAP_S, GAP_M = 8, 16
 RADIUS_CARD = 20
 
 BOLD = ft.FontWeight.BOLD
 SEMI = ft.FontWeight.W_600
 THIN = ft.FontWeight.W_200
+HEAVY = ft.FontWeight.W_900
 
 CENTER = ft.Alignment(0, 0)
 TOP = ft.Alignment(0, -1)
 BOTTOM = ft.Alignment(0, 1)
 
 SKY = {
-    "sunny":        ["#1B6FE0", "#6DB8F7"],
-    "cloudy":       ["#56697D", "#93A5B8"],
+    "sunny":        ["#58B6F5", "#D6EEFF"],
+    "cloudy":       ["#3E4F61", "#71859A"],
     "dark_cloud":   ["#1F252B", "#3C444C"],
     "rain":         ["#1F3347", "#4F6A82"],
     "thunderstorm": ["#0B1318", "#1B2A33"],
 }
 CONDITIONS = list(SKY.keys())
-# Dynamic weather text colors
-LABEL = "#D5E0E8"
-ACCENT_TEXT = "#CFEFFC"
-
-# Fixed bottom navigation colors
-NAV_MUTED = "#8FA3AE"
-
-# Bluetooth button colors
-BUTTON_BG = "#174A70"
-BUTTON_TEXT = "#FFFFFF"
-
-
-def update_text_palette(condition):
-    global TEXT, MUTED, LABEL, ACCENT_TEXT
-
-    if condition == "sunny":
-        TEXT = "#102A43"
-        MUTED = "#334E68"
-        LABEL = "#243B53"
-        ACCENT_TEXT = "#174A70"
-    else:
-        TEXT = "#FFFFFF"
-        MUTED = "#D5E0E8"
-        LABEL = "#C4D2DE"
-        ACCENT_TEXT = "#CFEFFC"
 
 WEATHER_TEXT = {
     "sunny":        ("Sunny", "Clear skies today"),
@@ -72,19 +67,43 @@ WEATHER_TEXT = {
     "thunderstorm": ("Thunderstorm", "Severe weather in your area"),
 }
 
+CONDITION_ICON = {
+    "sunny": ft.Icons.WB_SUNNY,
+    "cloudy": ft.Icons.CLOUD_QUEUE,
+    "dark_cloud": ft.Icons.CLOUD,
+    "rain": ft.Icons.WATER_DROP,
+    "thunderstorm": ft.Icons.BOLT,
+}
+
+
 def update_text_palette(condition):
-    global TEXT, MUTED
+    """Dark text on the bright sunny sky, light text on every other sky."""
+    global TEXT, MUTED, LABEL, ACCENT_TEXT, CARD_BG, CARD_BORDER, LOGO_U, LOGO_LOCK, LOGO_ARC
 
     if condition == "sunny":
         TEXT = "#102A43"
         MUTED = "#334E68"
+        LABEL = "#243B53"
+        ACCENT_TEXT = "#0F4C81"
+        CARD_BG = "#73FFFFFF"       # white 45%: cards stand out on the bright sky
+        CARD_BORDER = "#B3FFFFFF"
+        LOGO_U = "#0B3A5E"
+        LOGO_LOCK = "#1B6FE0"
+        LOGO_ARC = "#1B6FE0"
     else:
         TEXT = "#FFFFFF"
         MUTED = "#D5E0E8"
-        
+        LABEL = "#C4D2DE"
+        ACCENT_TEXT = "#CFEFFC"
+        CARD_BG = "#12FFFFFF"
+        CARD_BORDER = "#1AFFFFFF"
+        LOGO_U = "#FFFFFF"
+        LOGO_LOCK = "#CFEFFC"
+        LOGO_ARC = "#CFEFFC"
+
 
 # =====================================================================
-# 2. TEMPLATE DESIGN
+# 2. HELPERS
 # =====================================================================
 def battery_status(percent):
     if percent == 0:
@@ -96,8 +115,10 @@ def battery_status(percent):
     else:
         return "Battery is healthy", GREEN
 
+
 def gap(height):
     return ft.Container(height=height)
+
 
 def with_gaps(items, height=GAP_M):
     out = []
@@ -109,33 +130,33 @@ def with_gaps(items, height=GAP_M):
         out.append(item)
     return out
 
+
 def small_label(text, color=None):
     if color is None:
         color = LABEL
+    return ft.Text(text.upper(), size=10, weight=BOLD, color=color)
 
-    return ft.Text(
-        text.upper(),
-        size=10,
-        weight=BOLD,
-        color=color,
-    )
 
 def tint(hex_color, opacity):
+    """'#RRGGBB' + opacity (0-1) -> '#AARRGGBB' (Flet puts alpha first)."""
     return f"#{round(opacity * 255):02X}{hex_color.lstrip('#')}"
+
 
 def border(color, width=1):
     side = ft.BorderSide(width, color)
     return ft.Border(top=side, right=side, bottom=side, left=side)
 
+
 def card(content, on_click=None, bg=None, outline=None, radius=RADIUS_CARD, h=16, v=14):
     return ft.Container(
         content=content,
         padding=ft.Padding(left=h, top=v, right=h, bottom=v),
-        bgcolor=bg or tint("#FFFFFF", 0.07),
-        border=border(outline or tint("#FFFFFF", 0.10)),
+        bgcolor=bg or CARD_BG,
+        border=border(outline or CARD_BORDER),
         border_radius=radius,
         on_click=on_click,
     )
+
 
 def icon_box(icon, color, bg, size=40):
     return ft.Container(
@@ -143,10 +164,181 @@ def icon_box(icon, color, bg, size=40):
         content=ft.Icon(icon, color=color, size=20),
     )
 
+
 # =====================================================================
-# 3. DATA
+# 3. LOGO  ("U-Lock" with an umbrella arc above it)
+# =====================================================================
+LOGO_SERIF = "Georgia"   # font serif untuk kata "Lock" (lihat catatan font di bawah)
+
+
+def umbrella_arc(width=40, color=None):
+    """Lengkung payung: bulan sabit tebal di tengah, runcing di ujung,
+    dengan ujung payung kecil di tengah bawah."""
+    color = color or LOGO_ARC
+    if cv is None:
+        return ft.Icon(ft.Icons.UMBRELLA, color=color, size=width * 0.6)
+    h = width * 0.38
+    tip = h * 0.30
+    return cv.Canvas(
+        width=width,
+        height=h + tip,
+        shapes=[
+            # kanopi (bulan sabit)
+            cv.Path(
+                elements=[
+                    cv.Path.MoveTo(x=0, y=h),
+                    cv.Path.QuadraticTo(cp1x=width / 2, cp1y=-h * 0.9, x=width, y=h),
+                    cv.Path.QuadraticTo(cp1x=width / 2, cp1y=0, x=0, y=h),
+                    cv.Path.Close(),
+                ],
+                paint=ft.Paint(color=color, style=ft.PaintingStyle.FILL),
+            ),
+            # ujung payung (segitiga kecil di tengah bawah)
+            cv.Path(
+                elements=[
+                    cv.Path.MoveTo(x=width / 2 - width * 0.05, y=h * 0.45),
+                    cv.Path.LineTo(x=width / 2, y=h * 0.5 + tip),
+                    cv.Path.LineTo(x=width / 2 + width * 0.05, y=h * 0.45),
+                    cv.Path.Close(),
+                ],
+                paint=ft.Paint(color=color, style=ft.PaintingStyle.FILL),
+            ),
+        ],
+    )
+
+
+def ulock_logo(size=28):
+    """Logo U-Lock: lengkung payung di atas, 'U-' putih tebal miring,
+    'Lock' biru muda serif miring."""
+    return ft.Column(
+        [
+            ft.Container(
+                umbrella_arc(width=size * 1.55),
+                padding=ft.Padding(left=size * 0.05, top=0, right=0, bottom=0),
+            ),
+            ft.Text(
+                spans=[
+                    ft.TextSpan(
+                        "U-",
+                        style=ft.TextStyle(size=size, weight=HEAVY, italic=True, color=LOGO_U),
+                    ),
+                    ft.TextSpan(
+                        "Lock",
+                        style=ft.TextStyle(
+                            size=size * 1.05, weight=SEMI, italic=True,
+                            color=LOGO_LOCK, font_family=LOGO_SERIF,
+                        ),
+                    ),
+                ],
+            ),
+        ],
+        spacing=0,
+        tight=True,
+    )
+
+
+# =====================================================================
+# 4. WEATHER BACKGROUNDS (gradient + sun / clouds / rain / lightning)
+# =====================================================================
+BG_W, BG_H = 420, 860   # design size; layers are clipped to the real screen
+
+
+def _sun(x, y, size):
+    return ft.Container(
+        left=x, top=y, width=size, height=size, border_radius=size,
+        gradient=ft.RadialGradient(colors=["#FFFFFF", "#FFF3B0", "#FFD54F"]),
+        shadow=ft.BoxShadow(blur_radius=60, spread_radius=12, color=tint("#FFE082", 0.45)),
+    )
+
+
+def _cloud(x, y, w, color="#FFFFFF", opacity=0.5):
+    """Awan berombak: dasar pipih + 3 gundukan, tepi dilembutkan dengan shadow."""
+    h = w * 0.55
+    c = tint(color, opacity)
+    soft = ft.BoxShadow(blur_radius=w * 0.18, spread_radius=1, color=tint(color, opacity * 0.6))
+
+    def part(px, py, pw, ph):
+        return ft.Container(left=px, top=py, width=pw, height=ph, bgcolor=c,
+                            border_radius=max(pw, ph), shadow=soft)
+
+    return ft.Container(
+        left=x, top=y, width=w, height=h,
+        content=ft.Stack([
+            part(0, h * 0.45, w, h * 0.5),                       # dasar
+            part(w * 0.10, h * 0.25, w * 0.30, w * 0.30),        # gundukan kiri
+            part(w * 0.32, 0, w * 0.42, w * 0.42),               # gundukan tengah
+            part(w * 0.60, h * 0.22, w * 0.30, w * 0.30),        # gundukan kanan
+        ]),
+    )
+
+
+def _rain(count, length, opacity, seed=1):
+    rnd = random.Random(seed)   # fixed seed -> same drops every time
+    return [
+        ft.Container(
+            left=rnd.randint(-20, BG_W),
+            top=rnd.randint(-20, BG_H),
+            width=1.5,
+            height=length * rnd.uniform(0.7, 1.3),
+            bgcolor=tint("#FFFFFF", opacity * rnd.uniform(0.6, 1.0)),
+            border_radius=2,
+            rotate=ft.Rotate(angle=0.25),
+        )
+        for _ in range(count)
+    ]
+
+
+def _bolt(x, y, size):
+    return ft.Icon(ft.Icons.BOLT, size=size, color=tint("#FFF59D", 0.18), left=x, top=y)
+
+
+def _decor(condition):
+    if condition == "sunny":
+        return [
+            _sun(262, -26, 130),
+            _cloud(14, 128, 120, "#FFFFFF", 0.85),
+            _cloud(250, 232, 92, "#FFFFFF", 0.70),
+            _cloud(-24, 640, 130, "#FFFFFF", 0.55),
+        ]
+    if condition == "cloudy":
+        return [
+            _cloud(-20, 40, 190, "#FFFFFF", 0.22),
+            _cloud(200, 150, 170, "#FFFFFF", 0.20),
+            _cloud(10, 560, 150, "#FFFFFF", 0.14),
+        ]
+    if condition == "dark_cloud":
+        return [
+            _cloud(-30, 20, 230, "#0B1318", 0.40),
+            _cloud(180, 120, 220, "#0B1318", 0.35),
+            _cloud(0, 560, 170, "#FFFFFF", 0.06),
+        ]
+    if condition == "rain":
+        return [
+            _cloud(-30, 0, 240, "#0B1318", 0.40),
+            _cloud(170, 90, 230, "#0B1318", 0.35),
+        ] + _rain(60, 22, 0.25, seed=1)
+    # thunderstorm
+    return [
+        _cloud(-30, -10, 250, "#000000", 0.50),
+        _cloud(160, 70, 240, "#000000", 0.45),
+        _bolt(230, 110, 150),
+        _bolt(30, 330, 100),
+    ] + _rain(90, 26, 0.28, seed=2)
+
+
+def apply_weather_background(bg, condition):
+    """Fill the `bg` Container with the sky for this condition."""
+    bg.gradient = ft.LinearGradient(begin=TOP, end=BOTTOM, colors=SKY[condition])
+    bg.clip_behavior = ft.ClipBehavior.HARD_EDGE
+    bg.content = ft.Stack(_decor(condition), expand=True)
+
+
+# =====================================================================
+# 5. DATA
 # =====================================================================
 class FakeUmbrella:
+    # SLOT: the real Bluetooth class replaces this one.
+    # Keep the same names (locked, battery, toggle) and the screens won't change.
     def __init__(self):
         self.locked = True
         self.battery = 82
@@ -157,13 +349,6 @@ class FakeUmbrella:
     def drain(self):
         self.battery = max(0, self.battery - 10)
 
-CONDITION_ICON = {
-    "sunny": ft.Icons.WB_SUNNY,
-    "cloudy": ft.Icons.CLOUD_QUEUE,
-    "dark_cloud": ft.Icons.CLOUD,
-    "rain": ft.Icons.WATER_DROP,
-    "thunderstorm": ft.Icons.BOLT,
-}
 
 state = {
     "tab": "control",
@@ -187,32 +372,27 @@ state = {
     "bluetooth_message": "Bluetooth has not been checked yet.",
 }
 
+
 # =====================================================================
-# 4. SECTIONS
+# 6. SECTIONS
 # =====================================================================
 def header(state, act):
     _, bat_color = battery_status(state["battery"])
-    left = ft.Row(
+    left = ft.Column(
         [
-            icon_box(ft.Icons.UMBRELLA, INK, ICE),
-            ft.Column(
-                [
-                    ft.Text("UmbrellaOS", size=15, weight=BOLD, color=TEXT),
-                    ft.Container(
-                        on_click=act["toggle_picker"],
-                        content=ft.Row(
-                            [
-                                ft.Text(state["location"], size=12, color=MUTED),
-                                ft.Icon(ft.Icons.CHEVRON_RIGHT, size=14, color=MUTED),
-                            ],
-                            spacing=0,
-                        ),
-                    ),
-                ],
-                spacing=2,
+            ulock_logo(size=22),
+            ft.Container(
+                on_click=act["toggle_picker"],
+                content=ft.Row(
+                    [
+                        ft.Text(state["location"], size=12, color=MUTED),
+                        ft.Icon(ft.Icons.CHEVRON_RIGHT, size=14, color=MUTED),
+                    ],
+                    spacing=0,
+                ),
             ),
         ],
-        spacing=12,
+        spacing=2,
     )
     battery_pill = card(
         ft.Row(
@@ -230,6 +410,7 @@ def header(state, act):
         vertical_alignment=ft.CrossAxisAlignment.CENTER,
     )
 
+
 def lock_section(state, act):
     locked = state["locked"]
     connected = state["connected"]
@@ -240,7 +421,10 @@ def lock_section(state, act):
                 width=44, height=44, border_radius=22, alignment=CENTER,
                 bgcolor=tint("#FFFFFF", 0.06),
                 border=border(tint("#FFFFFF", 0.12)),
-                content=ft.Icon(ft.Icons.LOCK if locked else ft.Icons.LOCK_OPEN, color=ICE if locked else GREEN, size=20),
+                content=ft.Icon(
+                    ft.Icons.LOCK if locked else ft.Icons.LOCK_OPEN,
+                    color=ACCENT_TEXT if locked else GREEN, size=20,
+                ),
             ),
             ft.Column(
                 [
@@ -303,8 +487,9 @@ def lock_section(state, act):
         spacing=0,
     )
 
+
 def advisory_card(state, act):
-    # SLOT: weather feature. Shown only for severe weather.
+    # Shown only for severe weather.
     if state["condition"] != "thunderstorm":
         return None
     return card(
@@ -314,7 +499,8 @@ def advisory_card(state, act):
                 ft.Column(
                     [
                         small_label("Severe weather advisory", AMBER),
-                        ft.Text("Consider staying indoors today for your safety.", size=13, weight=SEMI, color=TEXT),
+                        ft.Text("Consider staying indoors today for your safety.",
+                                size=13, weight=SEMI, color=TEXT),
                     ],
                     spacing=2,
                     expand=True,
@@ -327,7 +513,10 @@ def advisory_card(state, act):
         bg=tint(AMBER, 0.10), outline=tint(AMBER, 0.30),
     )
 
+
 def weather_summary(state, act):
+    """Big temperature on the left, condition title + subtitle on the right.
+    Tap the left side to refresh the weather."""
     title, subtitle = WEATHER_TEXT[state["condition"]]
     status = state["weather_status"]
     if status == "loading":
@@ -336,17 +525,13 @@ def weather_summary(state, act):
         label = "Offline · tap to retry"
     else:
         label = f"Updated · {state['weather_updated']}"
+
     left = ft.Container(
         on_click=act["refresh"],
         content=ft.Column(
             [
                 small_label(label, MUTED),
-                ft.Text(
-                    subtitle,
-                    size=12,
-                    color=MUTED,
-                    text_align=ft.TextAlign.RIGHT,
-                ),
+                ft.Text(f"{state['temp']}°", size=72, weight=THIN, color=TEXT),
             ],
             spacing=0,
         ),
@@ -365,6 +550,7 @@ def weather_summary(state, act):
         vertical_alignment=ft.CrossAxisAlignment.END,
     )
 
+
 def rain_headline(state, short=False):
     if state["raining_now"]:
         text = "Raining now"
@@ -379,7 +565,10 @@ def rain_headline(state, short=False):
 
 def conditions_card(state, act):
     def stat(icon, value):
-        return ft.Row([ft.Icon(icon, size=14, color=MUTED), ft.Text(value, size=11, color=MUTED)], spacing=4)
+        return ft.Row(
+            [ft.Icon(icon, size=14, color=MUTED), ft.Text(value, size=11, color=MUTED)],
+            spacing=4,
+        )
 
     return card(
         ft.Row(
@@ -387,10 +576,7 @@ def conditions_card(state, act):
                 ft.Column(
                     [
                         small_label("Local conditions"),
-                        ft.Text(
-                            rain_headline(state, short=True),
-                            size=14, weight=SEMI, color=TEXT,
-                        ),
+                        ft.Text(rain_headline(state, short=True), size=14, weight=SEMI, color=TEXT),
                     ],
                     spacing=2,
                     expand=True,
@@ -406,20 +592,25 @@ def conditions_card(state, act):
 
 
 def rain_banner(state, act):
-    if not state["banner_visible"] or state["condition"] not in ("rain", "thunderstorm"):
+    rain_likely = (
+        state["condition"] in ("rain", "thunderstorm")
+        or state["raining_now"]
+        or state["rain_time"]
+    )
+    if not state["banner_visible"] or not rain_likely:
         return None
     body = ft.Column(
         [
             ft.Row(
                 [
-                    ft.Text("UmbrellaOS", size=11, weight=BOLD, color=TEXT),
+                    ft.Text("U-Lock", size=11, weight=BOLD, color=TEXT),
                     ft.Text("now", size=10, color=MUTED),
                 ],
                 spacing=8,
             ),
             ft.Text(
                 "Rain predicted today — Don’t forget to bring your umbrella!",
-                size=12, color=tint("#FFFFFF", 0.8),
+                size=12, color=MUTED,
             ),
         ],
         spacing=2,
@@ -428,9 +619,10 @@ def rain_banner(state, act):
     return card(
         ft.Row(
             [
-                icon_box(ft.Icons.CLOUD, ICE, tint("#FFFFFF", 0.08), size=36),
+                icon_box(ft.Icons.CLOUD, ACCENT_TEXT, tint(ACCENT_TEXT, 0.15), size=36),
                 body,
-                ft.IconButton(ft.Icons.CLOSE, icon_size=16, icon_color=MUTED, on_click=act["close_banner"]),
+                ft.IconButton(ft.Icons.CLOSE, icon_size=16, icon_color=MUTED,
+                              on_click=act["close_banner"]),
             ],
             spacing=12,
             vertical_alignment=ft.CrossAxisAlignment.START,
@@ -438,10 +630,13 @@ def rain_banner(state, act):
         h=12, v=10,
     )
 
+
 def bottom_nav(state, act):
-    tabs = [("control", ft.Icons.HOME, "Control"),
-            ("weather", ft.Icons.CLOUD, "Weather"),
-            ("device", ft.Icons.SMARTPHONE, "Device")]
+    tabs = [
+        ("control", ft.Icons.HOME, "Control"),
+        ("weather", ft.Icons.CLOUD, "Weather"),
+        ("device", ft.Icons.SMARTPHONE, "Device"),
+    ]
     items = []
     for key, icon, name in tabs:
         on = state["tab"] == key
@@ -453,7 +648,8 @@ def bottom_nav(state, act):
                 border_radius=16,
                 bgcolor=tint(ICE, 0.12) if on else None,
                 content=ft.Column(
-                    [ft.Icon(icon, size=22, color=color), ft.Text(name, size=10, weight=SEMI, color=color)],
+                    [ft.Icon(icon, size=22, color=color),
+                     ft.Text(name, size=10, weight=SEMI, color=color)],
                     spacing=2,
                     horizontal_alignment=ft.CrossAxisAlignment.CENTER,
                 ),
@@ -470,38 +666,11 @@ def bottom_nav(state, act):
 def placeholder_card(title, note):
     return card(
         ft.Column(
-            [
-                small_label(title, ACCENT_TEXT),
-                ft.Text(note, size=13, color=MUTED),
-            ],
+            [small_label(title, ACCENT_TEXT), ft.Text(note, size=13, color=MUTED)],
             spacing=4,
         ),
         outline=tint(ICE, 0.25),
     )
-
-# =====================================================================
-# 5. SCREENS
-# =====================================================================
-def control_screen(state, act):
-    return with_gaps([
-        header(state, act),
-        city_picker(state, act),
-        weather_summary(state, act),
-        rain_banner(state, act),
-        lock_section(state, act),
-        advisory_card(state, act),
-        conditions_card(state, act),
-    ])
-
-def weather_screen(state, act):
-    return with_gaps([
-        header(state, act),
-        city_picker(state, act),
-        weather_summary(state, act),
-        hourly_card(state, act),
-        rain_card(state, act),
-        conditions_card(state, act),
-    ])
 
 
 def hourly_card(state, act):
@@ -515,23 +684,9 @@ def hourly_card(state, act):
             content=ft.Column(
                 [
                     ft.Text(h["time"], size=11, color=MUTED),
-                    ft.Icon(
-                        CONDITION_ICON[h["condition"]],
-                        size=22,
-                        color=ACCENT_TEXT,
-                    ),
-                    ft.Text(
-                        f"{h['temp']}°",
-                        size=14,
-                        weight=BOLD,
-                        color=TEXT,
-                    ),
-                    ft.Text(
-                        f"{h['rain_prob']}%",
-                        size=11,
-                        weight=SEMI,
-                        color=ACCENT_TEXT,
-                    ),
+                    ft.Icon(CONDITION_ICON[h["condition"]], size=22, color=ACCENT_TEXT),
+                    ft.Text(f"{h['temp']}°", size=14, weight=BOLD, color=TEXT),
+                    ft.Text(f"{h['rain_prob']}%", size=11, weight=SEMI, color=ACCENT_TEXT),
                 ],
                 spacing=6,
                 horizontal_alignment=ft.CrossAxisAlignment.CENTER,
@@ -555,7 +710,7 @@ def rain_card(state, act):
     title = rain_headline(state)
     if state["raining_now"] or state["rain_time"]:
         advice = "Take your umbrella with you."
-        color = ICE
+        color = ACCENT_TEXT
     else:
         advice = "You can leave the umbrella at home."
         color = GREEN
@@ -583,7 +738,7 @@ def city_picker(state, act):
             content=ft.Text(
                 name, size=13,
                 weight=BOLD if name == state["city"] else None,
-                color=ICE if name == state["city"] else TEXT,
+                color=ACCENT_TEXT if name == state["city"] else TEXT,
             ),
         )
         for name in CITIES
@@ -603,49 +758,28 @@ def bluetooth_card(state, act):
     status = state["bluetooth_status"]
 
     if status == "on":
-        title = "Bluetooth is ON"
-        message = "Your phone's Bluetooth is ready."
-        color = GREEN
+        title, message, color = "Bluetooth is ON", "Your phone's Bluetooth is ready.", GREEN
     elif status == "off":
-        title = "Bluetooth is OFF"
-        message = "Turn on Bluetooth to use your umbrella."
-        color = RED
+        title, message, color = "Bluetooth is OFF", "Turn on Bluetooth to use your umbrella.", RED
     elif status == "checking":
-        title = "Checking Bluetooth..."
-        message = "Checking your phone's Bluetooth status."
-        color = ICE
+        title, message, color = "Checking Bluetooth...", "Checking your phone's Bluetooth status.", ACCENT_TEXT
     elif status == "unsupported":
-        title = "Bluetooth unavailable"
-        message = "This phone does not support Bluetooth."
-        color = RED
+        title, message, color = "Bluetooth unavailable", "This phone does not support Bluetooth.", RED
     elif status == "error":
-        title = "Bluetooth check failed"
-        message = state["bluetooth_message"]
-        color = AMBER
+        title, message, color = "Bluetooth check failed", state["bluetooth_message"], AMBER
     else:
-        title = "Bluetooth not checked"
-        message = state["bluetooth_message"]
-        color = MUTED
+        title, message, color = "Bluetooth not checked", state["bluetooth_message"], MUTED
 
     return card(
         ft.Column(
             [
                 ft.Row(
                     [
-                        icon_box(
-                            ft.Icons.BLUETOOTH,
-                            color,
-                            tint(color, 0.15),
-                        ),
+                        icon_box(ft.Icons.BLUETOOTH, color, tint(color, 0.15)),
                         ft.Column(
                             [
                                 small_label("Phone Bluetooth"),
-                                ft.Text(
-                                    title,
-                                    size=16,
-                                    weight=BOLD,
-                                    color=TEXT,
-                                ),
+                                ft.Text(title, size=16, weight=BOLD, color=TEXT),
                             ],
                             spacing=3,
                             expand=True,
@@ -653,25 +787,44 @@ def bluetooth_card(state, act):
                     ],
                     spacing=12,
                 ),
-                ft.Text(
-                    message,
-                    size=12,
-                    color=MUTED,
-                ),
+                ft.Text(message, size=12, color=MUTED),
                 ft.Button(
                     "Check again",
                     on_click=act["check_bluetooth"],
                     disabled=(status == "checking"),
-                    style=ft.ButtonStyle(
-                        color=BUTTON_TEXT,
-                        bgcolor=BUTTON_BG,
-                    ),
+                    style=ft.ButtonStyle(color=BUTTON_TEXT, bgcolor=BUTTON_BG),
                 ),
             ],
             spacing=12,
         ),
         outline=tint(color, 0.30),
     )
+
+
+# =====================================================================
+# 7. SCREENS (each returns a list of sections)
+# =====================================================================
+def control_screen(state, act):
+    return with_gaps([
+        header(state, act),
+        city_picker(state, act),
+        weather_summary(state, act),
+        rain_banner(state, act),
+        lock_section(state, act),
+        advisory_card(state, act),
+        conditions_card(state, act),
+    ])
+
+
+def weather_screen(state, act):
+    return with_gaps([
+        header(state, act),
+        city_picker(state, act),
+        weather_summary(state, act),
+        hourly_card(state, act),
+        rain_card(state, act),
+        conditions_card(state, act),
+    ])
 
 
 def device_screen(state, act):
@@ -681,9 +834,11 @@ def device_screen(state, act):
             [
                 small_label("Battery"),
                 ft.Text(f"{state['battery']}%", size=40, weight=BOLD, color=TEXT),
-                ft.ProgressBar(value=state["battery"] / 100, color=color, bgcolor=tint("#FFFFFF", 0.12), bar_height=8),
+                ft.ProgressBar(value=state["battery"] / 100, color=color,
+                               bgcolor=tint("#FFFFFF", 0.12), bar_height=8),
                 ft.Text(message, size=13, weight=SEMI, color=color),
-                ft.Text("Replace the non-rechargeable battery when it gets low.", size=11, color=MUTED),
+                ft.Text("Replace the non-rechargeable battery when it gets low.",
+                        size=11, color=MUTED),
             ],
             spacing=8,
         )

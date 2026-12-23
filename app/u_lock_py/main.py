@@ -1,18 +1,29 @@
 import asyncio
 from datetime import datetime
+
 import flet as ft
 from UI import *
-from flet_ulock_ble import FletUlockBle 
+from flet_ulock_ble import FletUlockBle
 import weather
+
 
 def main(page: ft.Page):
     page.title = "U-Lock"
     page.padding = 0
     page.theme_mode = ft.ThemeMode.DARK
-    page.window.width = 400
+    page.window.width = 400     # phone-sized preview on desktop
     page.window.height = 860
 
-    
+    # ---- layers: sky (back) + app content (front) ----
+    bg = ft.Container(expand=True)          # weather background
+    fg = ft.Container(expand=True)          # screen content
+    root = ft.Container(
+        expand=True,
+        content=ft.Stack([bg, fg], expand=True),
+    )
+    shown = {"condition": None}             # which sky is currently drawn
+
+    # ---- bluetooth ----
     ble_ready = False
 
     def on_ble_channel_open(e):
@@ -33,11 +44,8 @@ def main(page: ft.Page):
             render()
             print(f"Bluetooth check error: {error}")
 
-    ble = FletUlockBle(
-        on_data_channel_open=on_ble_channel_open
-    )
+    ble = FletUlockBle(on_data_channel_open=on_ble_channel_open)
     umbrella = FakeUmbrella()
-    root = ft.Container(expand=True)
 
     def on_check_bluetooth(e):
         if not ble_ready:
@@ -57,12 +65,18 @@ def main(page: ft.Page):
             render()
             print(f"Bluetooth check error: {error}")
 
+    # ---- render: the screen is a function of the state ----
     def render():
         s = dict(state)
         s["locked"] = umbrella.locked
         s["battery"] = umbrella.battery
 
         update_text_palette(s["condition"])
+
+        # redraw the sky only when the weather condition changes
+        if shown["condition"] != s["condition"]:
+            apply_weather_background(bg, s["condition"])
+            shown["condition"] = s["condition"]
 
         body = ft.Column(
             SCREENS[s["tab"]](s, act),
@@ -71,8 +85,7 @@ def main(page: ft.Page):
             spacing=0,
             horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
         )
-        root.gradient = ft.LinearGradient(begin=TOP, end=BOTTOM, colors=SKY[s["condition"]])
-        root.content = ft.Column(
+        fg.content = ft.Column(
             [
                 ft.Container(
                     content=body,
@@ -82,6 +95,7 @@ def main(page: ft.Page):
                 bottom_nav(s, act),
             ],
             spacing=0,
+            expand=True,
         )
         page.update()
 
@@ -105,7 +119,7 @@ def main(page: ft.Page):
     async def weather_loop():
         while True:
             await refresh_weather()
-            await asyncio.sleep(600)  # refresh every 10 minutes
+            await asyncio.sleep(600)    # refresh every 10 minutes
 
     async def poll_ble_messages():
         while True:
@@ -116,23 +130,18 @@ def main(page: ft.Page):
 
                 if msg_type == "bluetooth_ready":
                     state["bluetooth_status"] = "on"
-                    state["bluetooth_message"] = (
-                        "Your phone's Bluetooth is ready."
-                    )
+                    state["bluetooth_message"] = "Your phone's Bluetooth is ready."
                     render()
 
                 elif msg_type == "bluetooth_off":
                     state["bluetooth_status"] = "off"
-                    state["bluetooth_message"] = (
-                        "Turn on Bluetooth to use your umbrella."
-                    )
+                    state["bluetooth_message"] = "Turn on Bluetooth to use your umbrella."
                     render()
 
                 elif msg_type == "bluetooth_unsupported":
                     state["bluetooth_status"] = "unsupported"
                     state["bluetooth_message"] = message.get(
-                        "message",
-                        "Bluetooth is not supported."
+                        "message", "Bluetooth is not supported."
                     )
                     render()
 
@@ -140,8 +149,7 @@ def main(page: ft.Page):
                     if state["bluetooth_status"] == "checking":
                         state["bluetooth_status"] = "error"
                         state["bluetooth_message"] = message.get(
-                            "message",
-                            "An unknown Bluetooth error occurred."
+                            "message", "An unknown Bluetooth error occurred."
                         )
                         render()
 
@@ -200,4 +208,6 @@ def main(page: ft.Page):
 
     render()
 
-ft.run(main)
+
+if __name__ == "__main__":
+    ft.run(main)
