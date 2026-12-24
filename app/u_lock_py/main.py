@@ -31,22 +31,10 @@ def main(page: ft.Page):
         content=ft.Column(
             [
                 ft.Image(
-                    src="assets/splash.png",
-                    width=200,
-                    height=200,
+                    src="splash1.png",
+                    width=350,
+                    height=350,
                     fit="contain",
-                ),
-                ft.Text(
-                    "U-LOCK",
-                    size=26,
-                    weight=ft.FontWeight.BOLD,
-                    color="#FFFFFF",
-                ),
-                ft.Text(
-                    "SMART UMBRELLA SYSTEM",
-                    size=10,
-                    color="#8AADB5",
-                    weight=ft.FontWeight.W_500,
                 ),
             ],
             horizontal_alignment=ft.CrossAxisAlignment.CENTER,
@@ -98,6 +86,7 @@ def main(page: ft.Page):
         # Real connection and lock state come from LockController.
         status = lock_controller.get_status()
 
+        # TEMPORARY PRESENTATION MODE
         s["connected"] = status["connected"]
         s["devices"] = status["devices"]
         s["locked"] = status["locked"]

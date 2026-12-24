@@ -1,4 +1,4 @@
-ï»¿import random
+import random
 from datetime import datetime
 
 import flet as ft
@@ -649,16 +649,16 @@ def weather_summary(state, act):
     if status == "loading":
         label = "Updating..."
     elif status == "error":
-        label = "Offline Â· tap to retry"
+        label = "Offline · tap to retry"
     else:
-        label = f"Updated Â· {state['weather_updated']}"
+        label = f"Updated · {state['weather_updated']}"
 
     left = ft.Container(
         on_click=act["refresh"],
         content=ft.Column(
             [
                 small_label(label, MUTED),
-                ft.Text(f"{state['temp']}Â°", size=72, weight=THIN, color=TEXT),
+                ft.Text(f"{state['temp']}°", size=72, weight=THIN, color=TEXT),
             ],
             spacing=0,
         ),
@@ -682,7 +682,7 @@ def rain_headline(state, short=False):
     if state["raining_now"]:
         text = "Raining now"
         if state["rain_until"]:
-            text += f" Â· until about {state['rain_until']}"
+            text += f" · until about {state['rain_until']}"
         return text
     if state["rain_time"]:
         return (f"Rain expected around {state['rain_time']}" if short
@@ -736,7 +736,7 @@ def rain_banner(state, act):
                 spacing=8,
             ),
             ft.Text(
-                "Rain predicted today â€” Donâ€™t forget to bring your umbrella!",
+                "Rain predicted today — Don’t forget to bring your umbrella!",
                 size=12, color=MUTED,
             ),
         ],
@@ -812,7 +812,7 @@ def hourly_card(state, act):
                 [
                     ft.Text(h["time"], size=11, color=MUTED),
                     ft.Icon(CONDITION_ICON[h["condition"]], size=22, color=ACCENT_TEXT),
-                    ft.Text(f"{h['temp']}Â°", size=14, weight=BOLD, color=TEXT),
+                    ft.Text(f"{h['temp']}°", size=14, weight=BOLD, color=TEXT),
                     ft.Text(f"{h['rain_prob']}%", size=11, weight=SEMI, color=ACCENT_TEXT),
                 ],
                 spacing=6,
@@ -1243,15 +1243,11 @@ def device_screen(state, act):
         )
     )
 
-    drain = ft.Button(
-        "Drain battery (test)",
-        on_click=act["drain"]
-    )
+
 
     return with_gaps([
         header(state, act),
         battery,
-        drain,
         bluetooth_card(state, act),
         device_connection_card(state, act),  # ADD THIS
     ])
