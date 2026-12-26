@@ -946,7 +946,7 @@ def device_connection_card(state, act):
     devices = state.get("devices", [])
     bluetooth_status = state.get("bluetooth_status", "unknown")
 
-    selected_name = state.get("selected_device_name", "U-Lock")
+    selected_name = state.get("selected_device_name") or "U-Lock"
     connection_message = state.get("connection_message", "")
 
     # Keep only U-Lock devices
@@ -1044,8 +1044,13 @@ def device_connection_card(state, act):
         ),
 
         ft.Text(
-            connection_message or
-            "Find your U-Lock device to connect your umbrella.",
+            (
+                "Bluetooth is turned off. Please enable Bluetooth "
+                "to connect to your U-Lock device."
+                if bluetooth_status == "off"
+                else connection_message or
+                "Find your U-Lock device to connect your umbrella."
+            ),
             size=12,
             color=MUTED
         ),

@@ -412,8 +412,8 @@ def main(page: ft.Page):
 
                 elif msg_type == "bluetooth_off":
                     state["bluetooth_status"] = "off"
-                    state["bluetooth_message"] = (
-                        "Turn on Bluetooth to use your umbrella."
+                    state["connection_message"] = (
+                        "Bluetooth is turned off. Please enable Bluetooth to connect."
                     )
 
                     # Dart cleans up the connection when Bluetooth
@@ -574,23 +574,25 @@ def main(page: ft.Page):
                 # GENERAL ERRORS
                 # --------------------------------------
 
+                                # --------------------------------------
+                # GENERAL ERRORS
+                # --------------------------------------
+
                 elif msg_type == "error":
                     error = message.get(
                         "message",
                         "An unknown Bluetooth error occurred.",
                     )
 
-                    lock_controller.set_error(error)
+                    print(f"[BLE] Error: {error}")
 
+                    # Only update Bluetooth status if
+                    # the error happened during a status check.
                     if state["bluetooth_status"] == "checking":
                         state["bluetooth_status"] = "error"
                         state["bluetooth_message"] = error
 
-                    state["connection_message"] = error
-
-                    render()
-
-                    print(f"[BLE] Error: {error}")
+                        render()
 
             await asyncio.sleep(0.2)
 

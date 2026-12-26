@@ -247,37 +247,39 @@ class _FletUlockBleControlState
 
       if (!mounted) return;
 
-      final shouldTurnOn = await showDialog<bool>(
-        context: context,
-        barrierDismissible: false,
-        builder: (dialogContext) {
-          return AlertDialog(
-            title: const Text("Bluetooth is turned off"),
-            content: const Text(
-              "Bluetooth is required to use U-Lock. "
-              "Would you like to turn it on?",
-            ),
-            actions: [
-              TextButton(
-                onPressed: () {
-                  Navigator.pop(dialogContext, false);
-                },
-                child: const Text("Cancel"),
+      final bool shouldTurnOn =
+        await showDialog<bool>(
+          context: context,
+          barrierDismissible: false,
+          builder: (dialogContext) {
+            return AlertDialog(
+              title: const Text("Bluetooth is turned off"),
+              content: const Text(
+                "Bluetooth is required to use U-Lock. "
+                "Would you like to turn it on?",
               ),
-              ElevatedButton(
-                onPressed: () {
-                  Navigator.pop(dialogContext, true);
-                },
-                child: const Text("Turn on Bluetooth"),
-              ),
-            ],
-          );
-        },
-      );
+              actions: [
+                TextButton(
+                  onPressed: () {
+                    Navigator.pop(dialogContext, false);
+                  },
+                  child: const Text("Cancel"),
+                ),
+                ElevatedButton(
+                  onPressed: () {
+                    Navigator.pop(dialogContext, true);
+                  },
+                  child: const Text("Turn on Bluetooth"),
+                ),
+              ],
+            );
+          },
+        ) ??
+        false;
 
       if (!mounted) return;
 
-      if (shouldTurnOn != true) {
+      if (!shouldTurnOn) {
         _sendToPython({
           "type": "bluetooth_off",
         });
@@ -300,10 +302,12 @@ class _FletUlockBleControlState
       debugPrint(
         "[U-LOCK BLE] Bluetooth is now ON!",
       );
-    } catch (error) {
+    } catch (error, stackTrace) {
       debugPrint(
         "[U-LOCK BLE] Bluetooth check error: $error",
       );
+
+      debugPrintStack(stackTrace: stackTrace);
 
       _sendToPython({
         "type": "error",
