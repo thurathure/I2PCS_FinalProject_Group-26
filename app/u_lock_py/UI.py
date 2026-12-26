@@ -336,18 +336,15 @@ def apply_weather_background(bg, condition):
 # =====================================================================
 # 5. DATA
 # =====================================================================
+
 class FakeUmbrella:
     # SLOT: the real Bluetooth class replaces this one.
-    # Keep the same names (locked, battery, toggle) and the screens won't change.
     def __init__(self):
         self.locked = True
-        self.battery = 82
 
     def toggle(self):
         self.locked = not self.locked
 
-    def drain(self):
-        self.battery = max(0, self.battery - 10)
 
 
 state = {
@@ -376,8 +373,8 @@ state = {
 # =====================================================================
 # 6. SECTIONS
 # =====================================================================
+
 def header(state, act):
-    _, bat_color = battery_status(state["battery"])
     left = ft.Column(
         [
             ulock_logo(size=22),
@@ -386,7 +383,11 @@ def header(state, act):
                 content=ft.Row(
                     [
                         ft.Text(state["location"], size=12, color=MUTED),
-                        ft.Icon(ft.Icons.CHEVRON_RIGHT, size=14, color=MUTED),
+                        ft.Icon(
+                            ft.Icons.CHEVRON_RIGHT,
+                            size=14,
+                            color=MUTED
+                        ),
                     ],
                     spacing=0,
                 ),
@@ -394,21 +395,33 @@ def header(state, act):
         ],
         spacing=2,
     )
+
     battery_pill = card(
         ft.Row(
             [
-                ft.Text(f"{state['battery']}%", size=13, weight=BOLD, color=TEXT),
-                ft.Icon(ft.Icons.BATTERY_FULL, size=16, color=bat_color),
+                ft.Text(
+                    "N/A",
+                    size=12,
+                    weight=BOLD,
+                    color=MUTED
+                ),
+                ft.Icon(
+                    ft.Icons.BATTERY_UNKNOWN,
+                    size=16,
+                    color=MUTED
+                ),
             ],
             spacing=6,
         ),
         radius=14, h=12, v=8,
     )
+
     return ft.Row(
         [left, battery_pill],
         alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
         vertical_alignment=ft.CrossAxisAlignment.CENTER,
     )
+
 
 
 def lock_section(state, act):
@@ -1133,55 +1146,6 @@ def device_connection_card(state, act):
         outline=tint(ACCENT_TEXT, 0.30),
     )
 
-
-def device_screen(state, act):
-    battery = state["battery"]
-
-    return ft.Column(
-        [
-            header(state, act),
-
-            card(
-                ft.Column(
-                    [
-                        small_label("BATTERY STATUS"),
-                        ft.Text(
-                            f"{battery}%",
-                            size=28,
-                            weight=BOLD,
-                            color=TEXT
-                        ),
-                        ft.ProgressBar(
-                            value=max(0, min(100, battery)) / 100
-                        ),
-                        ft.Text(
-                            battery_status(battery),
-                            size=12,
-                            color=MUTED
-                        ),
-                    ],
-                    spacing=10,
-                )
-            ),
-
-            ft.Button(
-                "Drain battery (test)",
-                on_click=act["drain"],
-                style=ft.ButtonStyle(
-                    color=BUTTON_TEXT,
-                    bgcolor=BUTTON_BG
-                ),
-            ),
-
-            bluetooth_card(state, act),
-
-            device_connection_card(state, act),
-        ],
-        spacing=16,
-        scroll=ft.ScrollMode.AUTO,
-    )
-
-
 # =====================================================================
 # 7. SCREENS (each returns a list of sections)
 # =====================================================================
@@ -1207,34 +1171,31 @@ def weather_screen(state, act):
         conditions_card(state, act),
     ])
 
-def device_screen(state, act):
-    message, color = battery_status(state["battery"])
 
+def device_screen(state, act):
     battery = card(
         ft.Column(
             [
                 small_label("Battery"),
-                ft.Text(
-                    f"{state['battery']}%",
-                    size=40,
-                    weight=BOLD,
-                    color=TEXT
-                ),
-                ft.ProgressBar(
-                    value=state["battery"] / 100,
-                    color=color,
-                    bgcolor=tint("#FFFFFF", 0.12),
-                    bar_height=8
-                ),
-                ft.Text(
-                    message,
-                    size=13,
-                    weight=SEMI,
-                    color=color
+                ft.Row(
+                    [
+                        ft.Icon(
+                            ft.Icons.BATTERY_UNKNOWN,
+                            size=28,
+                            color=MUTED
+                        ),
+                        ft.Text(
+                            "Unavailable",
+                            size=20,
+                            weight=BOLD,
+                            color=MUTED
+                        ),
+                    ],
+                    spacing=10,
                 ),
                 ft.Text(
-                    "Replace the non-rechargeable battery when it gets low.",
-                    size=11,
+                    "Battery level cannot be detected.",
+                    size=12,
                     color=MUTED
                 ),
             ],
@@ -1242,14 +1203,13 @@ def device_screen(state, act):
         )
     )
 
-
-
     return with_gaps([
         header(state, act),
         battery,
         bluetooth_card(state, act),
-        device_connection_card(state, act),  # ADD THIS
+        device_connection_card(state, act),
     ])
+
 
 
 SCREENS = {"control": control_screen, "weather": weather_screen, "device": device_screen}

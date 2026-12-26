@@ -61,8 +61,6 @@ def main(page: ft.Page):
 
     lock_controller = LockController()
 
-    # Keep the existing battery simulation temporarily.
-    umbrella = FakeUmbrella()
 
     # Initialize BLE-related UI state.
     state.update({
@@ -95,7 +93,6 @@ def main(page: ft.Page):
         s["selected_device_name"] = status["device_name"]
 
         # Battery remains simulated for now.
-        s["battery"] = umbrella.battery
 
         update_text_palette(s["condition"])
 
@@ -326,13 +323,7 @@ def main(page: ft.Page):
 
             print(f"[BLE] Lock command error: {error}")
 
-    # --------------------------------------------------
-    # BATTERY SIMULATION
-    # --------------------------------------------------
 
-    def on_drain(e):
-        umbrella.drain()
-        render()
 
     # --------------------------------------------------
     # WEATHER AND NAVIGATION ACTIONS
@@ -609,7 +600,6 @@ def main(page: ft.Page):
 
     act = {
         "toggle": on_toggle,
-        "drain": on_drain,
         "close_banner": on_close_banner,
         "refresh": on_refresh,
         "toggle_picker": on_toggle_picker,
