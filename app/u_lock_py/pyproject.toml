@@ -12,6 +12,7 @@ dependencies = [
 [tool.flet]
 org = "com.ulock"
 product = "U-Lock"
+icon_background = "#101D35"
 
 [tool.flet.dev_packages]
 flet-ulock-ble = ".."

@@ -322,7 +322,7 @@ def _decor(condition):
         _cloud(-30, -10, 250, "#000000", 0.50),
         _cloud(160, 70, 240, "#000000", 0.45),
         _bolt(230, 110, 150),
-        _bolt(30, 330, 100),
+        _bolt(30, 330, 100),    
     ] + _rain(90, 26, 0.28, seed=2)
 
 
@@ -423,7 +423,7 @@ def lock_section(state, act):
         status_text = "Disconnected"
         status_color = MUTED
         status_icon = ft.Icons.LOCK
-        status_icon_color = "#626B73"
+        status_icon_color = "#D5EAF7"
 
     elif not lock_known:
         status_text = "Checking status..."
@@ -450,8 +450,8 @@ def lock_section(state, act):
                 height=44,
                 border_radius=22,
                 alignment=CENTER,
-                bgcolor=tint("#FFFFFF", 0.06),
-                border=border(tint("#FFFFFF", 0.12)),
+                bgcolor=tint("#FFFFFF", 0.12),
+                border=border(tint("#FFFFFF", 0.25)),
                 content=ft.Icon(
                     status_icon,
                     color=status_icon_color,
@@ -475,12 +475,12 @@ def lock_section(state, act):
         spacing=12,
     )
 
-    # -------------------------------------------------
+        # -------------------------------------------------
     # 2. LARGE LOCK WIDGET COLORS
     # -------------------------------------------------
     if not connected:
         colors = ["#343A40", "#252A30"]
-        main_icon_color = "#626B73"
+        main_icon_color = "#D5EAF7"
         action = "Unavailable"
         hint = ""
 
@@ -710,7 +710,6 @@ def conditions_card(state, act):
                 ),
                 stat(ft.Icons.AIR, f"{state['wind']} km/h"),
                 stat(ft.Icons.WATER_DROP, f"{state['humidity']}%"),
-                ft.Icon(ft.Icons.CHEVRON_RIGHT, color=MUTED, size=18),
             ],
             spacing=10,
             vertical_alignment=ft.CrossAxisAlignment.CENTER,

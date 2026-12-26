@@ -167,6 +167,36 @@ class _FletUlockBleControlState
   }
 
   // ------------------------------------------------------------
+  // LOCK STATE COMMUNICATION
+  // ------------------------------------------------------------
+
+  void _forwardLockState(
+    List<int> value, {
+    required String source,
+  }) {
+    final state = utf8
+        .decode(value, allowMalformed: true)
+        .trim()
+        .toUpperCase();
+
+    if (state != "LOCKED" && state != "UNLOCKED") {
+      debugPrint(
+        "[U-LOCK BLE] Invalid lock state from $source: $state",
+      );
+      return;
+    }
+
+    debugPrint(
+      "[U-LOCK BLE] Lock state from $source: $state",
+    );
+
+    _sendToPython({
+      "type": "notification",
+      "data": state,
+    });
+  }
+
+  // ------------------------------------------------------------
   // BLUETOOTH STATUS
   // ------------------------------------------------------------
 
@@ -401,7 +431,7 @@ class _FletUlockBleControlState
             final device = result.device;
             final deviceId = device.remoteId.str;
 
-            if (!reportedDeviceIds.add(deviceId)) {
+            if (reportedDeviceIds.contains(deviceId)) {
               continue;
             }
 
@@ -409,11 +439,13 @@ class _FletUlockBleControlState
                 result.advertisementData.advName.isNotEmpty
                     ? result.advertisementData.advName
                     : device.platformName;
-            // Only report devices identified as U-Lock.
+
             if (!name.toUpperCase().contains("U-LOCK")) {
-              reportedDeviceIds.remove(deviceId);
               continue;
             }
+
+            reportedDeviceIds.add(deviceId);
+
             debugPrint(
               "[U-LOCK BLE] Device "
               "${reportedDeviceIds.length}/$maxDevices: "
@@ -718,7 +750,6 @@ class _FletUlockBleControlState
     String deviceId, {
     bool isAutoReconnect = false,
   }) async {
-    // A manual connection takes priority over an automatic search.
     if (!isAutoReconnect && _autoReconnectInProgress) {
       debugPrint(
         "[U-LOCK BLE] Cancelling automatic reconnection "
@@ -849,8 +880,6 @@ class _FletUlockBleControlState
           "type": "disconnected",
         });
 
-        // Automatically reconnect only if this was not
-        // a user-requested disconnection.
         if (!_manualDisconnect &&
             _lastConnectedDeviceId == device.remoteId.str &&
             FlutterBluePlus.adapterStateNow ==
@@ -933,20 +962,10 @@ class _FletUlockBleControlState
         (value) {
           if (!identical(_device, device)) return;
 
-          final notification = utf8.decode(
+          _forwardLockState(
             value,
-            allowMalformed: true,
+            source: "notification",
           );
-
-          debugPrint(
-            "[U-LOCK BLE] Notification received: "
-            "$notification",
-          );
-
-          _sendToPython({
-            "type": "notification",
-            "data": notification,
-          });
         },
         onError: (error) {
           debugPrint(
@@ -986,6 +1005,31 @@ class _FletUlockBleControlState
         "device_id": deviceId,
         "device_name": device.platformName,
       });
+
+      // Read the current lock state after connection.
+      try {
+        debugPrint(
+          "[U-LOCK BLE] Reading initial lock state...",
+        );
+
+        final initialValue = await notifyChar.read();
+
+        if (initialValue.isNotEmpty &&
+            identical(_device, device)) {
+          _forwardLockState(
+            initialValue,
+            source: "initial read",
+          );
+        } else {
+          debugPrint(
+            "[U-LOCK BLE] Initial lock state is empty.",
+          );
+        }
+      } catch (error) {
+        debugPrint(
+          "[U-LOCK BLE] Could not read initial lock state: $error",
+        );
+      }
 
       debugPrint(
         "[U-LOCK BLE] Connection completed successfully.",
@@ -1030,6 +1074,15 @@ class _FletUlockBleControlState
         "type": "write_failed",
         "command": command,
         "message": "Not connected to a BLE device",
+      });
+      return;
+    }
+
+    if (command != "LOCK" && command != "UNLOCK") {
+      _sendToPython({
+        "type": "write_failed",
+        "command": command,
+        "message": "Invalid lock command",
       });
       return;
     }
